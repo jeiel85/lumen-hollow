@@ -2524,7 +2524,14 @@ function offscreenThreats() {
 let last = performance.now();
 const fpsMeter = { frames: 0, since: 0 };
 // 화면 갱신 루프. frame()은 다시 예약하지 않아서, 디버그 step()이 frame()을 직접 불러도 루프가 늘지 않는다.
+// ?debug의 lumen.realtime(false)는 loopOff를 켜 다음 프레임부터 예약을 멈춘다(측정 도구가 lumen.step으로만 진행하게).
+let loopOff = false;
+let loopParked = false; // loopOff로 예약을 멈춘 채인가(다시 켤 때 한 번만 예약하려고)
 function loop(now) {
+  if (loopOff) {
+    loopParked = true;
+    return;
+  }
   requestAnimationFrame(loop);
   if (!halted) watchQuality(now); // 실제 화면 갱신만 잰다(디버그 step의 가짜 시각은 빼고)
   frame(now);
@@ -2829,6 +2836,18 @@ if (params.has('debug')) {
       let t = last;
       for (let i = 0, n = Math.round((sec * 1000) / ms); i < n; i++) frame((t += ms));
       last = performance.now();
+    },
+    // 실제 화면 루프 켜기/끄기. 끄면 진행은 step()으로만 해서, 봇이 잠깐 양보하는 사이 실시간 프레임이 끼어들어
+    // 같은 시드의 판이 갈리지 않는다(tests/e2e/autoplay.mjs·chapterplay.mjs). 인자 없이 부르면 지금 상태만 돌려준다.
+    realtime(on) {
+      if (on === undefined) return !loopOff;
+      loopOff = !on;
+      if (on && loopParked) {
+        loopParked = false;
+        last = performance.now(); // 멈춰 있던 동안을 한 프레임으로 몰아 진행하지 않게
+        requestAnimationFrame(loop);
+      }
+      return !loopOff;
     },
   };
 }

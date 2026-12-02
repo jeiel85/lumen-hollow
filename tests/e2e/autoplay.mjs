@@ -60,7 +60,7 @@ function installBot(navKit) {
   const tripState = {};
   let AIM = 'mouse';
   // 실제 화면 루프(main.js loop)를 멈춘다: 봇이 잠깐 양보하는 사이 실시간 프레임이 끼어들어 판이 갈리지 않게.
-  window.requestAnimationFrame = () => 0;
+  L.realtime(false);
   // 옷가지 꾸러미(외형만)는 놓지 않는다: 주운 옷이 이 브라우저에 남아 다음 판의 꾸러미 고르기(난수 순서)를 바꾼다.
   L.drops.spawn = () => false;
 
