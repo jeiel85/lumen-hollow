@@ -1,0 +1,4 @@
+# `npx cap sync android`가 다시 쓰는 두 파일은 줄 끝을 LF로 쓴다(@capacitor/cli). core.autocrlf=true인 Windows
+# 체크아웃에서는 CRLF로 꺼내져 AAB를 만들 때마다 줄 끝만 바뀐 미커밋 변경이 남았다(#81). 꺼낼 때도 LF로 둔다.
+android/app/capacitor.build.gradle text eol=lf
+android/capacitor.settings.gradle text eol=lf
