@@ -723,6 +723,7 @@ export const UI_EN = {
   '배전반 · {0} 가로등 끄기': 'Switchboard · turn off the {0} streetlamp',
   '{0} 가로등을 끄고 나머지 둘을 켰다.': 'Turned off the {0} streetlamp and lit the other two.',
   '빛이 본관까지 가지 못하고 흩어졌다. 그림자가 운동장 끝에 다시 모인다.': 'The light scattered before it reached the main building. The shadow is gathering again at the far end of the schoolyard.',
+  '빛이 본관까지 가지 못하고 흩어졌다. 그림자가 운동장 끝에 다시 모인다. 본관 처마 밑 병상 가까이 올 때까지 기다렸다 비추자.': 'The light scattered before it reached the main building. The shadow is gathering again at the far end of the schoolyard. Wait until it comes close to the beds under the eaves of the main building, then shine on it.',
   '빛이 본관 창으로 들어갔다.': 'The light went in through a main building window.',
   '깨어난 사람': 'Woken patient',
   '주워 보기 · 이름표': 'Pick up · name tag',

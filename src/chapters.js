@@ -26,6 +26,12 @@ const LANE_ORDER = ['east', 'mid', 'west'];
 // 상관없이 통과한다. 10m였을 때는 느린 쉬움에서 늘 그 밖에서 흩어져 끝없이 다시 모였고 보통도 가끔 그랬다.
 // 틀린 길(가운데 17.5m·동쪽 30m)은 그대로 걸러진다(tests/node/chapters.test.mjs).
 export const BED_REACH = 14;
+// 세 번째 그림자가 이 길로 오면 인정 거리 안까지 오는가(길의 마지막 점 = 그림자가 머무는 자리). 실패 안내에서 '기다렸다
+// 비추기'(맞는 길)와 '본관까지 못 감'(틀린 길)을 가른다.
+export const laneReachesBeds = (lane, mark) => {
+  const end = lane[lane.length - 1];
+  return Math.hypot(end.x - mark.x, end.z - mark.z) <= BED_REACH;
+};
 
 const WARM = new THREE.Color(1.0, 0.72, 0.42);
 // 3·4장 무대(강 건너 옛 학교)의 원점. 마을 바닥(±150)과 호숫가 숲 밖이라 서로 보이지 않는다.
@@ -846,7 +852,10 @@ export class Chapters {
       // 세 번째 그림자는 본관 침상 가까이에서 흩어야 그 창으로 돌아간다. 아니면 다시 모인다.
       if (Math.hypot(p.x - R.bedsMark.x, p.z - R.bedsMark.z) > BED_REACH) {
         this.timer = 5;
-        this.api.toast(tr('빛이 본관까지 가지 못하고 흩어졌다. 그림자가 운동장 끝에 다시 모인다.'), 'warn');
+        // 맞는 길인데 마중 나가 일찍 비췄으면 어디까지 기다려야 하는지 알려 준다. 틀린 길이면 길을 다시 내야 하므로 기다리라고 하지 않는다.
+        this.api.toast(laneReachesBeds(R.lanes[this.off], R.bedsMark)
+          ? tr('빛이 본관까지 가지 못하고 흩어졌다. 그림자가 운동장 끝에 다시 모인다. 본관 처마 밑 병상 가까이 올 때까지 기다렸다 비추자.')
+          : tr('빛이 본관까지 가지 못하고 흩어졌다. 그림자가 운동장 끝에 다시 모인다.'), 'warn');
         return true;
       }
       this._setFlag('home3');

@@ -5,7 +5,7 @@ import { makeGame, load, localStorage } from './env.mjs';
 
 const { story, chapters: C } = await makeGame({ chapters: true });
 const { SPEED, PLAYER_R, FLASH_RANGE } = await load('src/player.js');
-const { RIVER, BED_REACH } = await load('src/chapters.js');
+const { RIVER, BED_REACH, laneReachesBeds } = await load('src/chapters.js');
 
 // src/player.js update()와 같은 이동 식으로 from → to를 걷는다. 남은 거리를 돌려준다.
 function walk(stage, from, to, dt, secs = 12) {
@@ -231,4 +231,7 @@ test('4장 세 번째 그림자: 침상 자리에서 비추면 언제 흩어도 
     const d = closest([C.river.target3, ...C.river.lanes[lane]]);
     assert.ok(d > BED_REACH + 2, `${lane} 길이 침상에 ${d.toFixed(1)}m까지 온다(인정 ${BED_REACH}m + 2m 안)`);
   }
+  // 실패 안내(#81): 맞는 길에서만 '병상 가까이 올 때까지 기다렸다 비추자'를 붙인다.
+  assert.equal(laneReachesBeds(C.river.lanes.west, b), true);
+  for (const lane of ['mid', 'east']) assert.equal(laneReachesBeds(C.river.lanes[lane], b), false, lane);
 });
