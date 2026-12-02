@@ -27,6 +27,23 @@ let r = await B.ev(`for (const id of ${JSON.stringify(CH1)}) lumen.story.markSee
 check('2장 나룻배에 오르기 전에는 해가 지지 않는다(#33)', r.step === 'ferry' && r.h0 === r.h1, r);
 await B.ev(`lumen.backToTitle(); lumen.step(0.2); lumen.story.wipe(); lumen.chapters.wipe(); return 1`);
 
+// #81: 측정 도구용 lumen.realtime(false)면 실제 화면 루프가 멈춰 판 시간이 step으로만 흐르고, 다시 켜면 루프가 하나만 돈다
+await B.ev(`T.start(); window.__raf = 0; const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => { window.__raf++; return raf(f); }; return 1`);
+await B.sleep(1000);
+const rafOn = await B.ev(`const n = window.__raf; lumen.realtime(false); return n`);
+await B.sleep(300); // 이미 예약된 한 프레임이 지나가게
+r = await B.ev(`window.__raf = 0; window.__t0 = lumen.game.time; return 1`);
+await B.sleep(1000);
+r = await B.ev(`const still = lumen.game.time === window.__t0, raf = window.__raf; const t1 = lumen.game.time; lumen.step(1);
+  const stepped = +(lumen.game.time - t1).toFixed(2); lumen.realtime(true); lumen.realtime(false); lumen.realtime(true); lumen.realtime(true);
+  window.__raf = 0; window.__t1 = lumen.game.time; return { still, raf, stepped, on: lumen.realtime(), state: lumen.game.state }`);
+await B.sleep(1000);
+const back = await B.ev(`return { raf: window.__raf, moved: +(lumen.game.time - window.__t1).toFixed(2) }`);
+check('lumen.realtime(false)면 판 시간이 step으로만 흐르고, 다시 켜면 루프가 하나만 돈다(#81)',
+  r.still && r.raf === 0 && r.stepped > 0.9 && r.on === true && back.moved > 0.3 && back.raf > 0 && back.raf <= rafOn * 1.5 + 5, { rafOn, ...r, back });
+await B.ev(`lumen.backToTitle(); lumen.step(0.2); return 1`);
+
 // #14: 안내는 게임 시간으로 사라지고 일시정지 화면에서 다시 볼 수 있다
 r = await B.ev(`T.start(); lumen.hud.clearToasts(); lumen.hud.toast('시험 안내 하나'); lumen.pauseGame(true); return 1`);
 await B.sleep(4500);

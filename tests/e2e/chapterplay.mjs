@@ -21,7 +21,7 @@ function installChapterBot(navKit) {
   const { player, env, shades, input, game, camera, THREE, chapters: C } = L;
   const R = 0.36, CELL = 0.25, FLASH = 13, BED_WAIT = 8.5;
   let G = null; // 지금 무대의 격자 { stage, nav }
-  window.requestAnimationFrame = () => 0; // 실제 화면 루프를 멈춘다(lumen.step으로만 진행)
+  L.realtime(false); // 실제 화면 루프를 멈춘다(lumen.step으로만 진행)
 
   // 무대의 걸을 수 있는 영역(areas)을 감싸는 상자를 0.25m 칸으로 나눠, 영역 밖이거나 몸(반지름 + 0.08m)이 충돌체·영역 가장자리에
   // 밀려나는 칸을 막는다. 판정은 게임의 stage.walkable·stage.collide 그대로다.
