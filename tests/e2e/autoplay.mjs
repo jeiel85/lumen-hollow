@@ -11,7 +11,8 @@
 // 그리기(post.render)만 끄고(판정·카메라는 그대로) 실제 화면 루프를 멈춰 lumen.step으로만 진행하니 판 하나가 실제 몇 초에 끝난다.
 // 시드: 게임 진행(startGame·step) 동안만 Math.random을 시드 난수로 바꿔 마을 배치(뒤질 곳 내용)와 대부분의 진행을 고정한다.
 // 지난 판이 남긴 상태가 난수 순서를 바꾸지 않게 판마다 페이지를 새로 열고, 빗방울·소리·음악은 보통 난수를 쓰게 둔다.
-// 그래도 실시간 요소가 남아 같은 시드의 밤 결과(피격·차단 수)는 조금씩 다르다 — 한 판이 아니라 여러 판의 분포로 본다.
+// 처음 화면에서 실시간으로 쌓인 게임 시간·연출 시계와 페이지를 열 때 정해지는 그늘이 흔들림 위상도 판마다 맞춰,
+// 같은 시드·조준·난이도는 같은 판을 낸다(#81). 판 사이 흔들림은 시드를 늘려 여러 판의 분포로 본다.
 //   node tests/e2e/autoplay.mjs [url] [난이도(쉼표) 기본 easy,normal,hard] [시드(쉼표, 또는 1-10) 기본 1-5] [조준(쉼표) 기본 mouse,touch,none] [결과 JSON 경로(선택)]
 import { writeFileSync } from 'node:fs';
 import { launch } from './cdp.mjs';
@@ -355,6 +356,17 @@ function installBot(navKit) {
     L.story.scenesFor = () => [];
     L.story.nearest = () => null;
     L.settings.difficulty = level;
+    // 게임 시간·연출 시계는 처음 화면에서 실시간으로 흐른 만큼 쌓여 있다. 그늘이 흔들림(shades.update의 t)·가로등 깜박임
+    // (world.update의 t) 같은 진행이 이 값을 쓰므로 판마다 0에서 시작해야 같은 시드가 같은 밤을 낸다(#81).
+    game.time = 0;
+    game.clock = 0;
+    // 그늘이 묶음(shades.list)의 흔들림 위상(seed)은 페이지를 열 때 보통 난수로 정해져 판마다 걸음이 달랐다(#81).
+    // 판 난수(rs)를 쓰면 시드마다 마을 배치가 바뀌므로 따로 만든 난수로 다시 정한다.
+    let ss = (seed ^ 0x5bd1e995) >>> 0;
+    for (const s of shades.list) {
+      ss = (Math.imul(ss, 1664525) + 1013904223) >>> 0;
+      s.seed = (ss / 4294967296) * 100;
+    }
     game1(() => L.startGame());
     step(0.2);
     if (!blocked) buildGrid(ReachMap);

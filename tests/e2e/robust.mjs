@@ -42,6 +42,18 @@ await B.sleep(1000);
 const back = await B.ev(`return { raf: window.__raf, moved: +(lumen.game.time - window.__t1).toFixed(2) }`);
 check('lumen.realtime(false)면 판 시간이 step으로만 흐르고, 다시 켜면 루프가 하나만 돈다(#81)',
   r.still && r.raf === 0 && r.stepped > 0.9 && r.on === true && back.moved > 0.3 && back.raf > 0 && back.raf <= rafOn * 1.5 + 5, { rafOn, ...r, back });
+
+// #81: lumen.step의 프레임 간격은 부른 시각(performance.now())과 상관없이 같다 — 같은 시드의 측정 판이 다시 돌려도 같게.
+// 예전에는 타임스탬프 차로 간격을 구해, 시작 시각의 크기에 따라 반올림이 달라지고 E 길게 누르기 같은 문턱에서 판이 갈렸다.
+await B.ev(`lumen.realtime(false); window.__dts = []; window.__tick0 = lumen.hud.tickToasts;
+  lumen.hud.tickToasts = function (d) { window.__dts.push(d); return window.__tick0.call(this, d); };
+  lumen.step(0.2, 1 / 30); return 1`);
+await B.sleep(137);
+await B.ev(`lumen.step(0.2, 1 / 30); return 1`);
+await B.sleep(1003);
+r = await B.ev(`lumen.step(0.2, 1 / 30); lumen.hud.tickToasts = window.__tick0; lumen.realtime(true);
+  const d = window.__dts; return { n: d.length, kinds: [...new Set(d)] }`);
+check('lumen.step은 부른 시각과 상관없이 같은 간격으로 진행한다(#81 같은 시드 재현성)', r.n === 18 && r.kinds.length === 1 && Math.abs(r.kinds[0] - 1 / 30) < 1e-12, r);
 await B.ev(`lumen.backToTitle(); lumen.step(0.2); return 1`);
 
 // #14: 안내는 게임 시간으로 사라지고 일시정지 화면에서 다시 볼 수 있다

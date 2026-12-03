@@ -2536,10 +2536,12 @@ function loop(now) {
   if (!halted) watchQuality(now); // 실제 화면 갱신만 잰다(디버그 step의 가짜 시각은 빼고)
   frame(now);
 }
-function frame(now) {
+function frame(now, fixedDt) {
   if (halted) return;
   // rAF 타임스탬프가 직전 performance.now()보다 앞설 수 있어 음수 dt를 막는다.
-  const raw = Math.min(0.05, Math.max(0, (now - last) / 1000));
+  // 디버그 step()은 간격을 직접 준다(fixedDt): 타임스탬프 차로 구하면 그때의 performance.now() 크기에 따라 반올림이
+  // 달라져, 같은 시드의 측정 판이 E 길게 누르기 같은 문턱에서 한 프레임씩 갈렸다(#81).
+  const raw = fixedDt ?? Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   checkResize();
 
@@ -2831,10 +2833,11 @@ if (params.has('debug')) {
     story, dialogue, storyQueue, playScene, openDoc, queueStory, chapters, startChapter, minimap, autoQ, takeCache, get ground() { return ground; },
     store, openPaywall, closePaywall,
     // sec초를 dt초 간격으로 진행한다. 실제 화면처럼 걷기·충돌을 보려면 dt를 1/60로 준다(최대 0.05, frame의 상한).
+    // 간격은 부른 시각과 상관없이 늘 같은 값이라, 같은 시드·같은 입력이면 같은 판이 나온다(#81).
     step(sec, dt = 0.05) {
-      const ms = Math.min(50, Math.max(1, dt * 1000));
+      const d = Math.min(0.05, Math.max(0.001, dt));
       let t = last;
-      for (let i = 0, n = Math.round((sec * 1000) / ms); i < n; i++) frame((t += ms));
+      for (let i = 0, n = Math.round(sec / d); i < n; i++) frame((t += d * 1000), d);
       last = performance.now();
     },
     // 실제 화면 루프 켜기/끄기. 끄면 진행은 step()으로만 해서, 봇이 잠깐 양보하는 사이 실시간 프레임이 끼어들어
