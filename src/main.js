@@ -3,6 +3,8 @@ import { World, CAR_SPAWN, DEFAULT_VILLAGE, MAX_VILLAGE, isVillage } from './wor
 import { load as loadKey, save as saveKey, remove as removeKey, storageAvailable } from './storage.js';
 import { Environment } from './env.js';
 import { Post } from './post.js';
+import { WetMirror, loadSurfaces, shared as surfaceShared } from './surface.js';
+import { Fx } from './fx.js';
 import { Player, PLAYER_R } from './player.js';
 import { Shades } from './shades.js';
 import { Vehicle, MAX_FWD } from './vehicle.js';
@@ -108,10 +110,15 @@ const boot = (() => {
 const world = new World(scene, { mobile, village: boot.village });
 const env = new Environment(scene, { mobile });
 const post = new Post(renderer, { samples: QUALITY[settings.quality].samples });
+const mirror = new WetMirror();
+mirror.scale = QUALITY[settings.quality].mirror;
+surfaceShared.uLite.value = settings.quality === 'low' ? 1 : 0;
+const mirrorSky = new THREE.Color();
 const player = new Player(scene, { mobile });
 const shades = new Shades(scene);
 const car = new Vehicle(scene);
 const wisps = new Wisps(scene);
+const fx = new Fx(scene);
 const input = new Input(renderer.domElement);
 const hud = new Hud();
 const sound = new Sound();
@@ -273,12 +280,15 @@ function wakeSound() {
 }
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, wakeSound, { capture: true, passive: true });
 
+// 주인공이 화면에서 또렷이 보이도록 줌 값이 뜻하는 범위보다 조금 당겨 찍는다(저장된 줌 값의 뜻은 그대로 둔다).
+const CLOSE = 0.86;
+
 function updateCamera(dt) {
   game.zoom += (Math.min(24, game.zoomTarget + game.zoomBoost) - game.zoom) * (1 - Math.exp(-dt * 10));
   const w = Math.max(1, innerWidth);
   const h = Math.max(1, innerHeight);
   const aspect = w / h;
-  viewHalf = viewHalfFor(w, h, game.zoom);
+  viewHalf = viewHalfFor(w, h, game.zoom) * CLOSE;
   camera.left = -viewHalf * aspect;
   camera.right = viewHalf * aspect;
   camera.top = viewHalf;
@@ -1129,10 +1139,20 @@ function toggleMute() {
   return muted;
 }
 
+const FLASH_COLOR = new THREE.Color(1.0, 0.9, 0.72);
+
+// 본 화면보다 먼저 그리는 것: 바닥에 퍼지는 빛 그림과 젖은 길에 비친 모습
+function drawLight(cam) {
+  world.field.render(renderer);
+  if (cam) mirror.render(renderer, scene, cam, mirrorSky.copy(env.hemi.color).multiplyScalar((0.27 - 0.05 * env.night) * env.hemi.intensity));
+}
+
 function applyQuality() {
   const q = QUALITY[settings.quality];
   sound.music.setLite(settings.quality === 'low');
   post.setSamples(q.samples);
+  mirror.scale = q.mirror;
+  surfaceShared.uLite.value = settings.quality === 'low' ? 1 : 0;
   resize();
   if (renderer.shadowMap.enabled === q.shadows) return;
   renderer.shadowMap.enabled = q.shadows;
@@ -1293,6 +1313,7 @@ function restoreZone(box) {
     return;
   }
   const where = tr('배전반({0})', [input.usingTouch || mobile ? tr('위쪽 전력 버튼') : 'Tab']);
+  if (res?.on && settings.shake) game.reveal = 3; // 카메라가 물러나 불이 번지는 것을 보여 준다
   if (res?.on) {
     hud.toast(tr('{0}의 배전함을 고쳤다! ({1}/{2})', [zone.name, world.poweredZones, world.totalZones]), 'good');
     if (env.night < 0.3) later(1.5, () => hud.toast(tr('불이 켜진 가로등은 밤에 그늘이를 막아 준다.')));
@@ -1312,6 +1333,14 @@ const RETURNS_PER_HINT = 6;
 
 // 집이 먼 곳(공원·농장 한가운데)에서는 빛이 마을을 가로질러 길게 날지 않고, 그 집 쪽으로 이만큼 날다 사라진다(#28).
 const WISP_REACH = 28;
+
+// 그늘이가 흩어지는 순간: 재와 불티, 아주 짧은 멈춤, 가벼운 흔들림. 흔들림·점멸을 끄면 불티만 남긴다.
+function scatterFx(ev) {
+  for (const p of ev.returned) fx.scatter(p.x, ground.heightAt(p.x, p.z), p.z);
+  if (!ev.returned.length || !settings.shake) return;
+  game.hitStop = 0.07;
+  game.shake = Math.max(game.shake, 0.16);
+}
 
 function sendHome(p) {
   game.returned++;
@@ -1507,6 +1536,7 @@ function chapterStep(dt) {
     game.shake = 0.45;
   }
   if (ev.banished) sound.play('banish');
+  scatterFx(ev);
   for (const p of ev.returned) {
     if (chapters.onReturned(p)) continue;
     // 목표가 아닌 그림자는 무대 밖 집 창가로 날아간다.
@@ -2356,6 +2386,7 @@ function walk(dt) {
     aim = touchAim();
   }
   player.update(dt, game.time, { x: move.x, z: move.z }, aim, ground, env.night, env.rainLevel);
+  if (player.footfall && world.wet > 0.55 && !game.chapter) fx.splash(player.pos.x, player.pos.y, player.pos.z, player.footfall);
   if (player.footfall) sound.footstep(player.footfall, env.rainLevel); // 걸음마다 발소리(비 오면 젖은 소리)
   if (game.chapter) return; // 장 무대에는 트럭이 없다
   onCarEvent(car.update(dt, null, world, env.night));
@@ -2458,6 +2489,7 @@ function stepWorld(dt, frozen) {
     game.shake = Math.max(game.shake, 0.3);
   }
   if (ev.banished) sound.play('banish');
+  scatterFx(ev);
   for (const p of ev.returned) sendHome(p);
   game.dread = ev.nearest < 12 ? 1 - ev.nearest / 12 : 0;
   // 빛먹이가 곁에 있으면 손전등이 깜박이며 배터리를 더 빨리 잃는다(#57)
@@ -2597,13 +2629,19 @@ function frame(now, fixedDt) {
     step(dt, true);
   } else if (game.state === 'play') {
     dt = raw;
+    // 순간 멈춤은 실제 화면에서만(디버그 step의 판 진행은 그대로)
+    if (fixedDt === undefined && game.hitStop > 0) {
+      game.hitStop -= raw;
+      dt *= 0.06;
+    }
     game.time += dt;
     step(dt);
     // 운전 중에는 달리는 쪽을 더 보여 주고 조금 멀리서 본다.
     camGoal.copy(player.pos);
     if (game.driving) camGoal.addScaledVector(car.vel, 0.45);
     camFocus.lerp(camGoal, 1 - Math.exp(-dt * (game.driving ? 4 : 6)));
-    const boost = game.driving ? 2.5 + 2.5 * Math.min(1, Math.abs(car.speed) / MAX_FWD) : 0;
+    game.reveal = Math.max(0, (game.reveal ?? 0) - dt);
+    const boost = (game.driving ? 2.5 + 2.5 * Math.min(1, Math.abs(car.speed) / MAX_FWD) : 0) + (game.reveal > 0 ? 5 : 0);
     game.zoomBoost += (boost - game.zoomBoost) * (1 - Math.exp(-dt * 1.5));
   } else if (game.state === 'story') {
     // 이야기 장면: 시간·그늘이·플레이어는 멈추고, 비·불빛·등대와 카메라만 움직인다.
@@ -2644,12 +2682,15 @@ function frame(now, fixedDt) {
   if (game.fog < 0.002 && fogGoal === 0) game.fog = 0;
   player.reach = 1 - 0.42 * game.fog;
   env.update(dt, camFocus, pxPerUnit);
+  if (game.state !== 'pause') fx.update(dt, pxPerUnit, world.glows);
   world.update(dt, game.clock, env.night, camFocus, pxPerUnit);
   wisps.update(dt, game.clock, env.night);
   story.update(dt, game.clock, env.night, pxPerUnit);
   chapters.tick(dt, game.clock, env.night, player);
   caches.update(game.clock, pxPerUnit, env.night);
   world.setWetness(env.rainLevel);
+  // 손전등 불빛은 바닥 빛판에도 조금 번진다(발치가 어둠에 묻히지 않게)
+  if (player.flashActive && !player.riding) world.glows.push({ x: player.pos.x + Math.sin(player.facing) * 2.4, z: player.pos.z + Math.cos(player.facing) * 2.4, r: 3.4, color: FLASH_COLOR, k: 0.5 * env.night });
   // 근처 빛의 부하: HUD 막대와 웅웅거림. 밤에 부하가 오르거나 차단됐을 때만 보인다.
   const near = (game.state === 'play' || game.state === 'grid') && !game.chapter ? world.nearbyLoad(player.pos.x, player.pos.z, 3) : null;
   const loadShown = env.night > 0.3 && near && (near.tripped || near.load > 0.04) ? near : null;
@@ -2672,8 +2713,9 @@ function frame(now, fixedDt) {
   // 처음 화면 그림이 덮고 있으면 그리지 않는다(휴대폰 배터리·발열). 판을 시작하면 그림이 걷히는 동안 바로 다시 그린다.
   // 그림을 받지 못했으면(titleArtOk) 3D 장면이 처음 화면 뒤를 채운다.
   if (!(game.warming && game.ready) && !(titleArt && titleArtOk && game.state === 'title')) {
+    drawLight(inCloset ? null : camera);
     post.render(scene, inCloset ? closet.camera : camera, env.look, game.clock, {
-      focus: 0.5, band: 0.07, blurScale: settings.tilt && !inCloset ? (game.state === 'title' ? 1.25 : 1.0) : 0,
+      focus: 0.5, band: 0.07, blurScale: settings.tilt && !inCloset ? (game.state === 'title' ? 1.0 : 0.55) : 0,
       hurt: Math.max(player.hurtFx * (settings.shake ? 0.9 : 0.45), lowHp),
       fog: inCloset ? 0 : game.fog,
     });
@@ -2827,7 +2869,7 @@ addEventListener('pagehide', () => {
 // ?debug: 콘솔에서 상태를 들여다보고 시뮬레이션을 고정 간격으로 돌려 보는 개발용 핸들
 if (params.has('debug')) {
   window.lumen = {
-    THREE, scene, camera, renderer, world, env, post, player, shades, car, wisps, game, input, hud, sound, startGame, settings, newGame,
+    THREE, mirror, drawLight, scene, camera, renderer, world, fx, env, post, player, shades, car, wisps, game, input, hud, sound, startGame, settings, newGame,
     saveRun, resumeGame, readRun: () => readRun(world), backToTitle, pauseGame, endGame,
     wardrobe, drops, closet, openCloset, closeCloset, board, openGrid, closeGrid, online, caches,
     story, dialogue, storyQueue, playScene, openDoc, queueStory, chapters, startChapter, minimap, autoQ, takeCache, get ground() { return ground; },
@@ -2926,6 +2968,12 @@ async function warmUpOnce() {
       o.visible = true;
     }
   });
+  // 재질 그림을 받는다. 못 받으면 결 없이 색만으로 그린다(게임은 그대로 된다).
+  // 느린 회선이 시작을 붙잡지 않게 4초까지만 기다린다. 늦게 오면 그때부터 결이 입혀진다.
+  if (first) {
+    const load = loadSurfaces().catch((err) => console.warn('[surface] 재질 그림을 받지 못했습니다.', err));
+    await Promise.race([load, new Promise((resolve) => setTimeout(resolve, 4000))]);
+  }
   try {
     // 프로그램 변형(출력 색공간·톤매핑)은 현재 렌더 타깃으로 정해지므로, 실제로 그리는 HDR 타깃 기준으로 컴파일한다.
     renderer.setRenderTarget(post.rtScene);
@@ -2934,6 +2982,8 @@ async function warmUpOnce() {
     await (first ? compile : Promise.race([compile, new Promise((resolve) => setTimeout(resolve, 8000))]));
     renderer.setRenderTarget(null);
     // 처음 한 번은 후처리 패스까지 그려 GPU 자원을 올린다. 설정 변경 때는 숨긴 물체가 화면에 비치지 않게 생략한다.
+    if (first) drawLight(camera);
+    mirror.warm(renderer, scene, camera, mirrorSky);
     if (first) post.render(scene, camera, env.look, 0, { focus: 0.5, band: 0.07, blurScale: 1, hurt: 0 });
   } catch (err) {
     console.error('[warmup] 셰이더 사전 컴파일에 실패했습니다. 첫 등장 때 끊김이 있을 수 있습니다.', err);

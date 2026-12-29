@@ -140,8 +140,26 @@ export class Wardrobe {
 // 좌표는 주인공 body 기준(머리 중심 (0, 1.52, 0.02), 반지름 0.22, 앞이 +z, 등판은 z≈-0.29).
 // mat(color, opts)로 재질을 받아 주인공(밤 발광 조절)과 꾸러미(빛나는 전시)가 같은 모양을 쓴다.
 
+// 모서리를 둥글린 상자(천·가죽 물건이라 날이 서면 플라스틱처럼 보인다)
+function soft(w, h, d) {
+  const r = Math.min(w, h, d) * 0.3;
+  const g = new THREE.BoxGeometry(w, h, d, 4, 4, 4);
+  const P = g.attributes.position;
+  const N = g.attributes.normal;
+  const v = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i);
+    c.set(THREE.MathUtils.clamp(v.x, r - w / 2, w / 2 - r), THREE.MathUtils.clamp(v.y, r - h / 2, h / 2 - r), THREE.MathUtils.clamp(v.z, r - d / 2, d / 2 - r));
+    v.sub(c).normalize();
+    N.setXYZ(i, v.x, v.y, v.z);
+    P.setXYZ(i, c.x + v.x * r, c.y + v.y * r, c.z + v.z * r);
+  }
+  return g;
+}
+
 function box(g, mat, color, w, h, d, x, y, z, opts) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts));
+  const m = new THREE.Mesh(soft(w, h, d), mat(color, opts));
   m.position.set(x, y, z);
   g.add(m);
   return m;
@@ -157,27 +175,27 @@ function mesh(g, mat, color, geo, x, y, z, opts) {
 const BUILD = {
   // 비니·야구 모자의 둥근 부분은 모자 아래 머리카락(반지름 약 0.22)을 덮도록 0.245로 잡는다.
   'hat.beanie'(g, mat) {
-    mesh(g, mat, 0x2f6f73, new THREE.SphereGeometry(0.245, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.55, 0).rotation.x = -0.12;
-    mesh(g, mat, 0x285c60, new THREE.CylinderGeometry(0.252, 0.252, 0.075, 10), 0, 1.575, 0).rotation.x = -0.12;
-    mesh(g, mat, 0xf0e6d0, new THREE.SphereGeometry(0.055, 6, 5), 0, 1.8, -0.03);
+    mesh(g, mat, 0x2f6f73, new THREE.SphereGeometry(0.25, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.55, 0).rotation.x = -0.12;
+    mesh(g, mat, 0x285c60, new THREE.CylinderGeometry(0.258, 0.258, 0.08, 26), 0, 1.575, 0).rotation.x = -0.12;
+    mesh(g, mat, 0xf0e6d0, new THREE.SphereGeometry(0.06, 14, 10), 0, 1.8, -0.03);
   },
   'hat.cap'(g, mat) {
-    const crown = mesh(g, mat, 0x2f4a78, new THREE.SphereGeometry(0.245, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.56, 0);
+    const crown = mesh(g, mat, 0x2f4a78, new THREE.SphereGeometry(0.25, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.56, 0);
     crown.scale.y = 0.85;
     box(g, mat, 0x263d63, 0.28, 0.024, 0.2, 0, 1.585, 0.285).rotation.x = 0.15;
     box(g, mat, 0x263d63, 0.035, 0.02, 0.035, 0, 1.768, 0);
   },
   'hat.straw'(g, mat) {
-    mesh(g, mat, 0xdcc07a, new THREE.CylinderGeometry(0.4, 0.42, 0.03, 14), 0, 1.66, 0.02);
-    mesh(g, mat, 0xd2b56d, new THREE.CylinderGeometry(0.18, 0.22, 0.17, 12), 0, 1.74, 0.02);
-    mesh(g, mat, 0x8a4b2f, new THREE.CylinderGeometry(0.207, 0.217, 0.04, 12), 0, 1.69, 0.02);
+    mesh(g, mat, 0xdcc07a, new THREE.CylinderGeometry(0.4, 0.42, 0.03, 28), 0, 1.66, 0.02);
+    mesh(g, mat, 0xd2b56d, new THREE.CylinderGeometry(0.18, 0.22, 0.17, 28), 0, 1.74, 0.02);
+    mesh(g, mat, 0x8a4b2f, new THREE.CylinderGeometry(0.207, 0.217, 0.04, 28), 0, 1.69, 0.02);
   },
   'hat.bucket'(g, mat) {
-    mesh(g, mat, 0x7c8450, new THREE.CylinderGeometry(0.2, 0.235, 0.15, 12), 0, 1.72, 0.02);
-    mesh(g, mat, 0x6d7446, new THREE.CylinderGeometry(0.255, 0.33, 0.05, 12), 0, 1.635, 0.02);
+    mesh(g, mat, 0x7c8450, new THREE.CylinderGeometry(0.2, 0.235, 0.15, 28), 0, 1.72, 0.02);
+    mesh(g, mat, 0x6d7446, new THREE.CylinderGeometry(0.255, 0.33, 0.05, 28), 0, 1.635, 0.02);
   },
   'glasses.round'(g, mat) {
-    const ring = new THREE.TorusGeometry(0.045, 0.011, 4, 12);
+    const ring = new THREE.TorusGeometry(0.047, 0.011, 8, 22);
     for (const s of [-1, 1]) {
       mesh(g, mat, 0x2b2420, ring, s * 0.078, 1.55, 0.245);
       box(g, mat, 0x2b2420, 0.012, 0.012, 0.16, s * 0.125, 1.555, 0.17);
@@ -192,13 +210,18 @@ const BUILD = {
     box(g, mat, 0x15181c, 0.04, 0.012, 0.012, 0, 1.565, 0.25);
   },
   'glasses.goggles'(g, mat) {
-    mesh(g, mat, 0x2a2a2a, new THREE.CylinderGeometry(0.228, 0.228, 0.045, 12, 1, true), 0, 1.56, 0.02);
+    mesh(g, mat, 0x2a2a2a, new THREE.CylinderGeometry(0.232, 0.232, 0.05, 26, 1, true), 0, 1.56, 0.02);
     box(g, mat, 0x2a2a2a, 0.27, 0.1, 0.035, 0, 1.555, 0.21);
     box(g, mat, 0x4aa3b5, 0.25, 0.08, 0.05, 0, 1.555, 0.225, { roughness: 0.25 });
   },
   'pack.canvas'(g, mat) {
     box(g, mat, 0x7b5a3e, 0.4, 0.44, 0.2, 0, 1.02, -0.3);
-    box(g, mat, 0x654832, 0.41, 0.12, 0.215, 0, 1.2, -0.3);
+    box(g, mat, 0x654832, 0.42, 0.16, 0.225, 0, 1.2, -0.3);
+    box(g, mat, 0x6d4f36, 0.26, 0.17, 0.09, 0, 0.94, -0.41);
+    for (const s of [-1, 1]) {
+      box(g, mat, 0x3f2d20, 0.035, 0.26, 0.02, s * 0.11, 1.09, -0.425);
+      box(g, mat, 0xb99a5c, 0.045, 0.035, 0.02, s * 0.11, 1.03, -0.435);
+    }
   },
   'pack.day'(g, mat) {
     box(g, mat, 0xc0503c, 0.32, 0.34, 0.16, 0, 1.1, -0.27);
@@ -207,7 +230,7 @@ const BUILD = {
   'pack.hiking'(g, mat) {
     box(g, mat, 0x3c6a8a, 0.38, 0.64, 0.24, 0, 1.08, -0.33);
     box(g, mat, 0x335b77, 0.39, 0.1, 0.25, 0, 1.42, -0.33);
-    mesh(g, mat, 0x9b4a3a, new THREE.CylinderGeometry(0.075, 0.075, 0.46, 8), 0, 1.5, -0.4).rotation.z = Math.PI / 2;
+    mesh(g, mat, 0x9b4a3a, new THREE.CylinderGeometry(0.075, 0.075, 0.46, 18), 0, 1.5, -0.4).rotation.z = Math.PI / 2;
   },
   'pack.military'(g, mat) {
     box(g, mat, 0x5e6b3c, 0.44, 0.42, 0.22, 0, 1.02, -0.31);

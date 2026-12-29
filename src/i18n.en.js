@@ -85,6 +85,7 @@ export const UI_EN = {
   '정보': 'About',
   '계정·광고·분석 도구 없이 만든 게임이에요. 서버로 보내는 것과 지우는 방법은 처리방침에 있어요.': 'Made without accounts, ads or analytics tools. What is sent to the server, and how to delete it, is in the privacy policy.',
   '개인정보처리방침': 'Privacy policy',
+  '살아남는 법': 'Staying alive',
   '남은 기록': 'Records left behind',
   '무전과 장면': 'Radio and scenes',
   '밤의 기록': 'Night records',

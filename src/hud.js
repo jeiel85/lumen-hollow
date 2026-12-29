@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 export class Hud {
   constructor() {
     this.el = {
-      hud: $('hud'), day: $('day-label'), time: $('time-label'), phase: $('phase-label'), icon: $('phase-icon'),
+      hud: $('hud'), day: $('day-label'), time: $('time-label'), phase: $('phase-label'), dots: $('zone-dots'),
       zones: $('zones-label'), hp: $('hp-fill'), bat: $('bat-fill'), fuse: $('inv-fuse'), band: $('inv-band'),
       prompt: $('prompt'), promptText: $('prompt-text'), promptFill: $('prompt-fill'),
       toasts: $('toasts'), pointer: $('pointer'), pointerDist: $('pointer-dist'), batWrap: $('bat-wrap'),
@@ -137,7 +137,8 @@ export class Hud {
     const phase = phaseName(hour);
     const isNight = hour >= 18 || hour < 5; // phaseName의 '해질녘'·'밤'과 같은 시간대
     this._set('phase', this.el.phase, event && isNight ? `${phase} · ${event}` : phase);
-    this._set('icon', this.el.icon, isNight ? '☾' : '☀');
+    this.el.time.parentElement.style.setProperty('--t', (((hour + 18) % 24) / 24).toFixed(3));
+    this._dots(zonesOn, zonesTotal);
     this._set('zones', this.el.zones, `${zonesOn} / ${zonesTotal}`);
     this.el.hp.style.transform = `scaleX(${hp / 100})`;
     this.el.bat.style.transform = `scaleX(${battery / 100})`;
@@ -169,6 +170,14 @@ export class Hud {
         this.el.loadWrap.classList.toggle('low', !load.tripped && load.load > 0.6);
       }
     }
+  }
+
+  // 구역 수만큼의 작은 등. 불이 들어온 수가 바뀔 때만 고친다.
+  _dots(on, total) {
+    if (!this.el.dots || this._last.dots === on) return;
+    this._last.dots = on;
+    while (this.el.dots.children.length < total) this.el.dots.append(document.createElement('i'));
+    [...this.el.dots.children].forEach((d, i) => d.classList.toggle('on', i < on));
   }
 
   // 운전 중에는 조작 안내와 터치 상호작용 버튼 이름을 바꾼다.

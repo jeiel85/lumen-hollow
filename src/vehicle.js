@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { makeBeam, addXray, PLAYER_R } from './player.js';
+import { Builder, geo } from './geometry.js';
+import { litMaterial } from './surface.js';
 import { BOUND, queryColliders } from './world.js';
 
 // 은신처 앞에 세워 둔 낡은 1톤 트럭(앞이 납작한 캡오버). 연료가 있으면 몰 수 있고, 밤에는 전조등이 그늘이를 태운다.
@@ -72,78 +74,110 @@ export class Vehicle {
     this.root.add(this.model);
     scene.add(this.root);
 
-    this.mats = [];
-    const mat = (c) => {
-      const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, flatShading: true, emissive: c, emissiveIntensity: 0 });
-      this.mats.push(m);
-      return m;
-    };
-    const paint = mat(0x8fb6cf); // 하늘색 1톤 트럭
-    const alum = mat(0xc9cfd1); // 짐칸 문짝
-    const cream = mat(0xe6dbc1);
-    const dark = mat(0x33383b);
-    const rust = mat(0x9c6a4c);
-    const can = mat(0xb04a3a);
-    const glass = new THREE.MeshStandardMaterial({ color: 0x2e3d44, roughness: 0.25, metalness: 0.2, flatShading: true });
-    const meshes = [];
-    const box = (w, h, d, m, x, y, z, parent = this.model) => {
-      const me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    // 차체는 정점 색으로 한 메시에 합친다. 모서리를 깎아 빛이 맺히게 한다.
+    this.mat = litMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }), { rim: 0.2 });
+    const PAINT = 0x7fa9c4, ALUM = 0xb9c0c0, CREAM = 0xe2d6ba, DARK = 0x2b3032, GLASS = 0x18252b;
+    const b = new Builder();
+    const box = (w, h, d, c, x, y, z, r = 0.04, rx = 0) => b.bev(x, y, z, w, h, d, c, 0, rx, 0, r);
+    // 차대와 물받이
+    box(1.5, 0.22, 4.1, DARK, 0, 0.55, 0);
+    for (const s of [-1, 1]) for (const z of [1.3, -1.3]) box(0.36, 0.12, 0.98, 0x23282a, s * 0.78, 0.84, z, 0.05);
+    // 짐칸: 바닥 골판, 문짝과 세로 살, 고리
+    box(1.9, 0.1, 2.9, 0x99a0a0, 0, 0.92, -0.72);
+    for (let k = 0; k < 9; k++) box(0.05, 0.025, 2.8, 0x7f8787, -0.8 + k * 0.2, 0.98, -0.72, 0.01);
+    for (const s of [-1, 1]) {
+      box(0.07, 0.4, 2.9, ALUM, s * 0.93, 1.18, -0.72, 0.025);
+      box(0.09, 0.05, 2.92, 0xd3d8d6, s * 0.93, 1.38, -0.72, 0.02);
+      for (let k = 0; k < 6; k++) box(0.03, 0.34, 0.06, 0x949c9c, s * 0.975, 1.17, -2.0 + k * 0.52, 0.01);
+      for (const z of [-1.5, 0.05]) box(0.04, 0.09, 0.12, DARK, s * 0.99, 1.02, z, 0.01);
+    }
+    box(1.9, 0.4, 0.07, ALUM, 0, 1.18, -2.15, 0.025);
+    box(1.92, 0.05, 0.09, 0xd3d8d6, 0, 1.38, -2.15, 0.02);
+    // 운전석 뒤 보호대
+    for (const x of [-0.88, -0.3, 0.3, 0.88]) box(0.07, 0.98, 0.07, DARK, x, 1.44, 0.68, 0.02);
+    for (const y of [1.2, 1.55, 1.92]) box(1.86, 0.07, 0.06, DARK, 0, y, 0.68, 0.02);
+    // 운전석: 아래는 불룩하고 위로 갈수록 좁아지며 앞 유리가 눕는다
+    box(1.86, 0.92, 1.44, PAINT, 0, 1.13, 1.44, 0.12);
+    box(1.88, 0.1, 1.46, CREAM, 0, 1.36, 1.44, 0.04);
+    box(1.66, 0.56, 1.2, GLASS, 0, 1.84, 1.4, 0.08);
+    box(1.7, 0.12, 1.3, PAINT, 0, 2.14, 1.36, 0.05);
+    box(1.5, 0.05, 1.05, 0x91b8d0, 0, 2.21, 1.34, 0.02);
+    b.add(geo.box(), 0, 1.84, 2.045, 1.5, 0.56, 0.03, 0x2c4149, 0, -0.16);
+    for (const s of [-1, 1]) {
+      box(0.09, 0.62, 0.1, PAINT, s * 0.8, 1.85, 2.02, 0.03, -0.16);
+      box(0.08, 0.6, 0.12, PAINT, s * 0.82, 1.85, 0.84, 0.03);
+      box(0.05, 0.55, 0.05, PAINT, s * 0.84, 1.85, 1.42, 0.015);
+      b.add(geo.box(), s * 0.935, 1.1, 1.02, 0.012, 0.74, 0.018, 0x567d96);
+      b.add(geo.box(), s * 0.935, 1.1, 1.86, 0.012, 0.74, 0.018, 0x567d96);
+      box(0.04, 0.05, 0.18, 0xc9ccc6, s * 0.945, 1.2, 1.12, 0.015);
+      box(0.1, 0.3, 0.2, DARK, s * 1.03, 1.82, 2.06, 0.03); // 옆 거울
+      b.add(geo.box(), s * 0.95, 1.9, 2.02, 0.14, 0.03, 0.03, DARK);
+      box(0.3, 0.05, 0.1, DARK, s * 0.4, 1.555, 2.17, 0.015); // 와이퍼 밑동
+      b.add(geo.box(), s * 0.3, 1.68, 2.1, 0.46, 0.02, 0.02, DARK, 0, -0.16, s * 0.5);
+    }
+    box(1.94, 0.22, 0.2, 0x3a4042, 0, 0.5, 2.18, 0.05);
+    box(1.94, 0.18, 0.14, 0x3a4042, 0, 0.5, -2.16, 0.04);
+    box(1.0, 0.2, 0.05, DARK, 0, 0.99, 2.15, 0.02);
+    for (let k = 0; k < 4; k++) b.add(geo.box(), 0, 0.92 + k * 0.045, 2.18, 0.94, 0.014, 0.02, 0x8f9692);
+    box(0.5, 0.16, 0.02, 0xe9e4d2, 0, 0.52, 2.29, 0.01);
+    box(0.44, 0.14, 0.02, 0xe9e4d2, 0, 0.66, -2.2, 0.01);
+    // 짐: 연료통, 녹슨 상자, 발전기, 밧줄
+    box(0.32, 0.42, 0.48, 0xa83c2c, 0.42, 1.18, -1.6, 0.05);
+    box(0.2, 0.05, 0.06, 0x7d2a1e, 0.42, 1.42, -1.6, 0.02);
+    box(0.62, 0.34, 0.58, 0x8d5c40, -0.36, 1.14, -1.02, 0.03);
+    for (const x of [-0.6, -0.12]) box(0.05, 0.36, 0.6, 0x6b432d, x, 1.14, -1.02, 0.015);
+    box(0.58, 0.4, 0.48, 0x9c7a2c, -0.38, 1.18, -1.72, 0.06);
+    for (let k = 0; k < 5; k++) b.add(geo.box(), -0.38, 1.08 + k * 0.055, -1.475, 0.4, 0.02, 0.02, 0x54420f);
+    for (let k = 0; k < 3; k++) b.add(geo.torus(0.07, 16), 0.42, 1.0 + k * 0.05, -0.35, 0.44 - k * 0.03, 0.44 - k * 0.03, 0.5, 0xb39a66, 0, Math.PI / 2);
+    // 작업등 기둥: 세워 두고 켜면 트럭 둘레가 가로등 아래처럼 안전해진다.
+    b.add(geo.cyl(10), 0.66, 1.75, -0.86, 0.07, 1.7, 0.07, DARK);
+    box(0.42, 0.24, 0.24, DARK, 0.66, 2.64, -0.9, 0.04);
+    const bodyMesh = new THREE.Mesh(b.build(), this.mat);
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    this.model.add(bodyMesh);
+    const meshes = [bodyMesh];
+
+    const glow = (g, m, x, y, z) => {
+      const me = new THREE.Mesh(g, m);
       me.position.set(x, y, z);
-      me.castShadow = true;
-      me.receiveShadow = true;
-      parent.add(me);
-      meshes.push(me);
-      return me;
+      this.model.add(me);
     };
-
-    // 차체: 운전석이 앞바퀴 위에 올라앉은 캡오버, 뒤쪽은 낮은 알루미늄 문짝 짐칸
-    box(1.7, 0.25, 4.1, dark, 0, 0.55, 0); // 차대
-    box(1.9, 0.1, 2.9, mat(0xa9b0b2), 0, 0.92, -0.72); // 짐칸 바닥
-    for (const s of [-1, 1]) box(0.06, 0.42, 2.9, alum, s * 0.93, 1.18, -0.72);
-    box(1.9, 0.42, 0.06, alum, 0, 1.18, -2.15);
-    box(1.9, 0.95, 0.08, dark, 0, 1.42, 0.68); // 운전석 뒤 보호대
-    box(1.86, 1.0, 1.42, paint, 0, 1.15, 1.44); // 운전석 아래
-    box(1.8, 0.46, 1.2, glass, 0, 1.86, 1.47); // 옆 유리
-    box(1.62, 0.5, 0.05, glass, 0, 1.84, 2.14); // 앞 유리
-    for (const s of [-1, 1]) box(0.1, 0.5, 0.12, paint, s * 0.88, 1.86, 2.1); // 앞 기둥
-    box(1.86, 0.1, 1.42, paint, 0, 2.14, 1.44); // 지붕
-    box(1.86, 0.08, 1.44, cream, 0, 1.52, 1.44); // 띠
-    box(1.94, 0.2, 0.16, dark, 0, 0.5, 2.18);
-    box(1.94, 0.2, 0.16, dark, 0, 0.5, -2.14);
-    box(1.1, 0.16, 0.04, cream, 0, 0.98, 2.16); // 그릴
-    // 짐칸의 연료통과 녹슨 상자
-    box(0.34, 0.44, 0.5, can, 0.42, 1.13, -1.6);
-    box(0.62, 0.34, 0.58, rust, -0.36, 1.08, -1.1);
-    // 짐칸 발전기와 작업등 기둥: 세워 두고 켜면 트럭 둘레가 가로등 아래처럼 안전해진다.
-    box(0.56, 0.38, 0.46, mat(0x6d7a5c), -0.38, 1.09, -1.72);
-    box(0.06, 1.7, 0.06, dark, 0.66, 1.75, -0.86);
     this.lampMat = new THREE.MeshBasicMaterial({ color: 0x5a564c });
-    box(0.34, 0.2, 0.22, this.lampMat, 0.66, 2.62, -0.86);
-
+    glow(new THREE.BoxGeometry(0.34, 0.16, 0.05), this.lampMat, 0.66, 2.63, -0.76);
     // 전조등·후미등은 조명 대신 자체 발광 색으로만 표현한다(블룸이 번지게 밝게).
     this.headMat = new THREE.MeshBasicMaterial({ color: 0x8a8a80 });
     this.tailMat = new THREE.MeshBasicMaterial({ color: 0x4a1410 });
     for (const s of [-1, 1]) {
-      box(0.34, 0.18, 0.05, this.headMat, s * 0.62, 0.78, 2.17);
-      box(0.24, 0.16, 0.05, this.tailMat, s * 0.74, 0.86, -2.19);
+      glow(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 20).rotateX(Math.PI / 2), this.headMat, s * 0.68, 0.98, 2.165);
+      glow(new THREE.BoxGeometry(0.24, 0.13, 0.05), this.tailMat, s * 0.74, 0.76, -2.19);
     }
 
     this.wheels = [];
-    const wheelGeo = new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.28, 10).rotateZ(Math.PI / 2);
-    const hubGeo = new THREE.BoxGeometry(0.04, 0.5, 0.12);
-    const tyre = mat(0x26282a);
-    for (const [x, z] of [[-0.88, 1.3], [0.88, 1.3], [-0.88, -1.3], [0.88, -1.3]]) {
+    const wb = new Builder();
+    wb.add(geo.cyl(24), 0, 0, 0, WHEEL_R * 2, 0.26, WHEEL_R * 2, 0x1c1e1f, 0, 0, Math.PI / 2);
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI * 2;
+      wb.add(geo.box(), 0, Math.cos(a) * WHEEL_R, Math.sin(a) * WHEEL_R, 0.24, 0.02, 0.05, 0x101112, 0, a);
+    }
+    for (const s of [-1, 1]) {
+      wb.add(geo.cyl(20), s * 0.02, 0, 0, 0.48, 0.25, 0.48, 0xc3bda9, 0, 0, Math.PI / 2);
+      wb.add(geo.cyl(12), s * 0.035, 0, 0, 0.18, 0.25, 0.18, 0x6b6d68, 0, 0, Math.PI / 2);
+      // 굴러가는 게 보이도록 휠에 짙은 구멍
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        wb.add(geo.cyl(8), s * 0.023, Math.cos(a) * 0.165, Math.sin(a) * 0.165, 0.07, 0.25, 0.07, 0x2a2c2c, 0, 0, Math.PI / 2);
+      }
+    }
+    const wheelGeo = wb.build();
+    for (const [x, z] of [[-0.8, 1.3], [0.8, 1.3], [-0.8, -1.3], [0.8, -1.3]]) {
       const pivot = new THREE.Group();
       pivot.position.set(x, WHEEL_R, z);
       this.model.add(pivot);
-      const w = new THREE.Mesh(wheelGeo, tyre);
+      const w = new THREE.Mesh(wheelGeo, this.mat);
       w.castShadow = true;
       pivot.add(w);
       meshes.push(w);
-      // 굴러가는 게 보이도록 바퀴에 밝은 휠캡 막대
-      const hub = new THREE.Mesh(hubGeo, cream);
-      hub.position.x = x > 0 ? 0.15 : -0.15;
-      w.add(hub);
       this.wheels.push({ pivot, w, front: z > 0 });
     }
     addXray(meshes, 0x30574d);
@@ -156,7 +190,7 @@ export class Vehicle {
     this.beams = [];
     for (const s of [-1, 1]) {
       const beam = makeBeam(10, 0.3);
-      beam.position.set(s * 0.62, 0.78, 2.19);
+      beam.position.set(s * 0.68, 0.98, 2.19);
       beam.rotation.x = 0.06;
       beam.rotation.y = -s * 0.04;
       this.model.add(beam);
@@ -690,7 +724,7 @@ export class Vehicle {
     this.headMat.color.setRGB(0.55, 0.55, 0.5).multiplyScalar(on ? 1.6 + 4 * night : 1);
     const tail = this.braking ? 5 : on ? 1.4 + night : 0.35;
     this.tailMat.color.setRGB(0.9, 0.12, 0.08).multiplyScalar(tail);
-    for (const m of this.mats) m.emissiveIntensity = 0.16 * night;
+    this.mat.userData.rim.value = 0.12 + 0.3 * night;
     this.lampMat.color.setRGB(0.4, 0.39, 0.34).multiplyScalar(this.lamp && this.fuel > 0 ? 2.5 + 6 * night : 1);
   }
 

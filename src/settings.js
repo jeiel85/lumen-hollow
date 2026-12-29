@@ -5,11 +5,11 @@ import { tr } from './i18n.js';
 // 플레이어 설정: 저장·검증과 설정 화면의 입력 요소 연결.
 const KEY = 'lumen.settings';
 
-// 화질 단계. '보통'·'높음'은 이전의 모바일·데스크톱 고정값과 같다.
+// 화질 단계. mirror는 젖은 길에 비치는 그림의 크기(화면 대비, 0이면 끔). '보통'·'높음'은 이전의 모바일·데스크톱 고정값과 같다.
 export const QUALITY = {
-  low: { dpr: 1, samples: 0, shadows: false },
-  mid: { dpr: 1.5, samples: 2, shadows: true },
-  high: { dpr: 2, samples: 4, shadows: true },
+  low: { dpr: 1, samples: 0, shadows: false, mirror: 0 },
+  mid: { dpr: 1.5, samples: 2, shadows: true, mirror: 0.34 },
+  high: { dpr: 2, samples: 4, shadows: true, mirror: 0.5 },
 };
 
 // 카메라 거리(직교 카메라의 세로 반경). 휠 줌과 같은 범위를 쓴다.
