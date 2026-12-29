@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { tr } from './i18n.js';
-import { shared } from './surface.js';
+import { MIRROR_LAYER, shared } from './surface.js';
 
 // 게임 속 1시간 = HOUR_SECONDS 초. 낮(6~18.5시) 약 94초, 밤 약 86초.
 export const HOUR_SECONDS = 7.5;
@@ -179,6 +179,9 @@ export class Environment {
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
     scene.add(this.hemi);
+    // 젖은 길에 비친 집도 햇빛과 하늘빛을 받는다(three는 카메라 레이어에 든 등만 켠다).
+    this.sun.layers.enable(MIRROR_LAYER);
+    this.hemi.layers.enable(MIRROR_LAYER);
 
     this.rain = new Rain(scene, mobile ? 900 : 1600);
     this.rainLevel = 0;

@@ -1144,7 +1144,7 @@ const FLASH_COLOR = new THREE.Color(1.0, 0.9, 0.72);
 // 본 화면보다 먼저 그리는 것: 바닥에 퍼지는 빛 그림과 젖은 길에 비친 모습
 function drawLight(cam) {
   world.field.render(renderer);
-  if (cam) mirror.render(renderer, scene, cam, mirrorSky.copy(env.hemi.color).multiplyScalar((0.55 - 0.33 * env.night) * env.hemi.intensity));
+  if (cam) mirror.render(renderer, scene, cam, mirrorSky.copy(env.hemi.color).multiplyScalar((0.27 - 0.05 * env.night) * env.hemi.intensity));
 }
 
 function applyQuality() {
@@ -2969,7 +2969,11 @@ async function warmUpOnce() {
     }
   });
   // 재질 그림을 받는다. 못 받으면 결 없이 색만으로 그린다(게임은 그대로 된다).
-  if (first) await loadSurfaces().catch((err) => console.warn('[surface] 재질 그림을 받지 못했습니다.', err));
+  // 느린 회선이 시작을 붙잡지 않게 4초까지만 기다린다. 늦게 오면 그때부터 결이 입혀진다.
+  if (first) {
+    const load = loadSurfaces().catch((err) => console.warn('[surface] 재질 그림을 받지 못했습니다.', err));
+    await Promise.race([load, new Promise((resolve) => setTimeout(resolve, 4000))]);
+  }
   try {
     // 프로그램 변형(출력 색공간·톤매핑)은 현재 렌더 타깃으로 정해지므로, 실제로 그리는 HDR 타깃 기준으로 컴파일한다.
     renderer.setRenderTarget(post.rtScene);
