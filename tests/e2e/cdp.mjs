@@ -1,7 +1,7 @@
 // 헤드리스 Chrome을 CDP로 조종하는 작은 도구. launch(url, w, h) → { ev, shot, sleep, close, logs, send, on }
 // Chrome 위치는 환경 변수 CHROME, 없으면 운영체제별 기본 위치. Windows는 GPU(d3d11), 그 밖은 소프트웨어 GL.
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync, mkdirSync, existsSync, readdirSync, statSync, rmSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync, readdirSync, statSync, rmSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -108,22 +108,24 @@ export async function launch(url, w = 1280, h = 720, { outDir } = {}) {
     u.searchParams.set('lang', 'en');
     url = u.href;
   }
-  const port = 9500 + Math.floor(Math.random() * 400);
   if (!CHROME) throw new Error('Chrome을 찾지 못했다. 환경 변수 CHROME에 실행 파일 경로를 준다.');
   sweepStale();
   mkdirSync(PROFILE_ROOT, { recursive: true });
   const profile = mkdtempSync(join(PROFILE_ROOT, 'p-'));
   const proc = spawn(CHROME, [
-    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+    '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     `--window-size=${w},${h}`, ...GPU,
     // 게임 글의 언어는 기기 언어를 따른다(#60). 시험은 한국어로 돌리고, 영어는 주소에 ?lang=en을 붙여 본다.
     ...(EN ? ['--lang=en-US', '--accept-lang=en-US,en'] : ['--lang=ko-KR', '--accept-lang=ko-KR,ko']),
     '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars', 'about:blank',
   ], { stdio: 'ignore' });
   live.set(profile, proc);
+  // 포트는 Chrome이 고르고 프로필의 DevToolsActivePort에 적는다. 정해 둔 범위에서 고르면 Windows가 예약한 포트
+  // (netsh interface ipv4 show excludedportrange tcp, 이 PC는 9765~9964 등)에 걸릴 때마다 뜨지 못했다.
   let target;
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 100; i++) {
     try {
+      const port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim();
       const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
       target = list.find((t) => t.type === 'page');
       if (target) break;
