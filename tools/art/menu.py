@@ -1,7 +1,7 @@
-# 패널·버튼·아이콘·로고·키 아트를 게임 자산(game/)으로 가공한다. python -X utf8 menu.py
+# 패널·아이콘·로고·키 아트를 게임 자산(game/)으로 가공한다. python -X utf8 menu.py
 import os
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 from proc import unblend_black, crop_alpha, fit
 
 OUT = 'game'
@@ -25,28 +25,6 @@ save(fit(crop_alpha(unblend_black(Image.open('raw/logo-stack.png'))), 840), 'log
 # 패널: 9조각(테두리 띠 원본 약 72px/1254 → 640에서 39px)
 save(Image.open('raw/panel-a.png').convert('RGB').resize((640, 640), Image.LANCZOS), 'panel.webp', quality=82)
 
-
-# 버튼: 검은 바탕에서 바깥만 지워 투명하게(안쪽의 어두운 유리는 남긴다)
-def cut_button(img, box):
-    crop = img.crop(box).convert('RGB')
-    lum = np.asarray(crop).max(axis=2)
-    mask = Image.fromarray(np.where(lum > 14, 255, 0).astype(np.uint8), 'L')
-    # 바깥 검정만 0으로: 네 귀퉁이에서 채우기
-    flood = mask.copy()
-    for xy in [(0, 0), (flood.width - 1, 0), (0, flood.height - 1), (flood.width - 1, flood.height - 1)]:
-        ImageDraw.floodfill(flood, xy, 128)
-    alpha = Image.fromarray(np.where(np.asarray(flood) == 128, 0, 255).astype(np.uint8), 'L').filter(ImageFilter.GaussianBlur(1.2))
-    out = crop.copy()
-    out.putalpha(alpha)
-    return out
-
-
-btn = Image.open('raw/button-a.png')
-for name, box in [('btn-lit.webp', (22, 98, 1511, 398)), ('btn-dark.webp', (22, 625, 1511, 924))]:
-    b = cut_button(btn, box)
-    h = 96
-    b = b.resize((round(b.width * h / b.height), h), Image.LANCZOS)
-    save(b, name, quality=86, alpha_quality=95)
 
 # 아이콘: 4×2 칸
 icons = unblend_black(Image.open('raw/icons-a.png'))

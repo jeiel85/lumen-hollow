@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Builder, Frame, geo } from './geometry.js';
+import { Builder, DRESS, Frame, geo } from './geometry.js';
+import { waterMaterial } from './surface.js';
 import { LAMP_RADIUS, makePoolTexture, pushOut, segmentBlocked, sightBoxes } from './world.js';
 import { load, save, remove } from './storage.js';
 import { LAKE, ISLAND, clueById } from './story.js';
@@ -224,35 +225,49 @@ function personGeo(look, pose = 'stand', seat = 0.45) {
   const b = new Builder();
   const { coat, pants, hair } = look;
   const boot = 0x3a2e28;
-  if (pose === 'sit') {
-    const y = seat;
-    for (const s of [-1, 1]) {
-      b.add(geo.box(), s * 0.11, y + 0.07, 0.22, 0.15, 0.15, 0.46, pants);
-      b.add(geo.box(), s * 0.11, y - 0.18, 0.42, 0.15, 0.42, 0.16, pants);
-      b.add(geo.box(), s * 0.11, Math.max(0.06, y - 0.42), 0.46, 0.17, 0.12, 0.24, boot);
-    }
-    b.add(geo.cyl(8, 0.353), 0, y + 0.44, -0.02, 0.68, 0.76, 0.68, coat);
-    for (const s of [-1, 1]) {
-      b.add(geo.box(), s * 0.3, y + 0.5, 0.1, 0.12, 0.42, 0.13, coat, 0, -0.5);
-      b.add(geo.box(), s * 0.24, y + 0.26, 0.3, 0.1, 0.1, 0.12, SKIN);
-    }
-    b.add(geo.sphere(10, 8), 0, y + 0.98, 0, 0.44, 0.44, 0.44, SKIN);
-    b.add(geo.sphere(10, 6), 0, y + 1.06, -0.04, 0.47, 0.32, 0.47, hair);
-    return b.build();
-  }
+  const sit = pose === 'sit';
+  const hip = sit ? seat + 0.06 : 0.62; // 옷자락 끝의 높이
   for (const s of [-1, 1]) {
-    b.add(geo.box(), s * 0.11, 0.36, 0, 0.15, 0.5, 0.17, pants);
-    b.add(geo.box(), s * 0.11, 0.07, 0.03, 0.17, 0.12, 0.24, boot);
+    if (sit) {
+      b.bev(s * 0.12, seat + 0.07, 0.2, 0.18, 0.18, 0.5, pants, 0, 0, 0, 0.07);
+      b.add(geo.cyl(10, 0.56), s * 0.12, seat - 0.18, 0.4, 0.15, 0.44, 0.16, pants);
+      b.bev(s * 0.12, Math.max(0.06, seat - 0.42), 0.45, 0.18, 0.13, 0.28, boot, 0, 0, 0, 0.05);
+    } else {
+      b.add(geo.cyl(10, 0.56), s * 0.12, 0.4, 0, 0.15, 0.54, 0.17, pants);
+      b.bev(s * 0.12, 0.075, 0.035, 0.18, 0.14, 0.29, boot, 0, 0, 0, 0.055);
+    }
   }
-  b.add(geo.cyl(8, 0.353), 0, 0.98, 0, 0.68, 0.78, 0.68, coat);
+  // 웃옷: 아래로 퍼진 통에 둥근 어깨, 밝은 옷깃과 여밈
+  b.add(geo.cyl(18, 0.34), 0, hip + 0.32, 0, 0.66, 0.66, 0.54, coat);
+  b.add(geo.sphere(16, 10), 0, hip + 0.62, 0, 0.5, 0.34, 0.42, coat);
+  b.add(geo.torus(0.13, 16), 0, hip + 0.76, 0.01, 0.62, 0.62, 0.9, shadeOf(coat, 0.72), 0, Math.PI / 2);
+  b.bev(0, hip + 0.36, 0.215, 0.035, 0.5, 0.05, shadeOf(coat, 0.66), 0, -0.13, 0, 0.012);
   for (const s of [-1, 1]) {
-    b.add(geo.box(), s * 0.31, 1.0, 0, 0.12, 0.56, 0.13, coat, 0, 0, s * 0.12);
-    b.add(geo.box(), s * 0.34, 0.68, 0, 0.1, 0.1, 0.12, SKIN);
+    // 팔: 서 있으면 옆으로 늘어뜨리고, 앉으면 무릎 위에 손을 얹는다
+    if (sit) {
+      b.add(geo.cyl(10, 0.42), s * 0.27, hip + 0.44, 0.08, 0.17, 0.42, 0.18, coat, 0, -0.45, s * 0.1);
+      b.add(geo.cyl(10, 0.42), s * 0.22, hip + 0.22, 0.26, 0.14, 0.26, 0.15, coat, 0, -1.25);
+      b.add(geo.sphere(10, 8), s * 0.19, hip + 0.18, 0.4, 0.12, 0.11, 0.13, SKIN);
+    } else {
+      b.add(geo.cyl(10, 0.4), s * 0.3, hip + 0.38, 0, 0.17, 0.56, 0.19, coat, 0, 0, s * 0.16);
+      b.add(geo.sphere(10, 8), s * 0.345, hip + 0.07, 0.01, 0.12, 0.14, 0.13, SKIN);
+    }
   }
-  b.add(geo.sphere(10, 8), 0, 1.52, 0.02, 0.44, 0.44, 0.44, SKIN);
-  b.add(geo.sphere(10, 6), 0, 1.6, -0.03, 0.47, 0.32, 0.47, hair);
+  // 머리: 얼굴, 눈, 귀, 뒤로 넘긴 머리카락
+  const h = hip + 0.94;
+  b.add(geo.sphere(18, 14), 0, h, 0.02, 0.44, 0.45, 0.43, SKIN);
+  b.add(geo.sphere(18, 12), 0, h + 0.07, -0.045, 0.485, 0.41, 0.45, hair);
+  b.add(geo.sphere(12, 8), 0, h + 0.16, 0.1, 0.36, 0.14, 0.24, hair, 0, 0.35);
+  for (const s of [-1, 1]) {
+    b.add(geo.sphere(8, 6), s * 0.075, h - 0.005, 0.226, 0.034, 0.052, 0.026, 0x1f1815);
+    b.add(geo.sphere(8, 6), s * 0.222, h - 0.02, 0.01, 0.06, 0.1, 0.08, SKIN);
+  }
+  b.add(geo.sphere(8, 6), 0, h - 0.045, 0.238, 0.045, 0.04, 0.045, SKIN);
   return b.build();
 }
+
+// 같은 색의 짙은 톤
+const shadeOf = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
 
 // ---------------------------------------------------------------- 장
 
@@ -1136,7 +1151,7 @@ export class Chapters {
 
   _lamp(b, stage, x, z, on, y0 = 0) {
     b.add(geo.cyl(6), x, y0 + 1.7, z, 0.14, 3.4, 0.14, 0x3c4245);
-    b.add(geo.box(), x, y0 + 3.42, z + 0.25, 0.1, 0.08, 0.6, 0x3c4245);
+    b.bev(x, y0 + 3.42, z + 0.25, 0.1, 0.08, 0.6, 0x3c4245);
     const headMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
     const head = new THREE.Mesh(this.headGeo, headMat);
     head.position.set(x, y0 + 3.28, z + 0.52);
@@ -1161,7 +1176,7 @@ export class Chapters {
     b.add(geo.cyl(8), x, y0 + 0.06, z, 0.34, 0.12, 0.34, 0x6e543d);
     b.add(geo.cyl(8), x, y0 + 0.16, z, 0.26, 0.1, 0.26, 0xb08a4a);
     b.add(geo.cyl(8), x, y0 + 0.56, z, 0.18, 0.06, 0.18, 0xb08a4a);
-    b.add(geo.box(), x, y0 + 0.66, z, 0.03, 0.14, 0.2, 0x3c4245);
+    b.bev(x, y0 + 0.66, z, 0.03, 0.14, 0.2, 0x3c4245);
     const headMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
     const head = new THREE.Mesh(this.headGeo, headMat);
     head.position.set(x, y0 + 0.36, z);
@@ -1198,7 +1213,7 @@ export class Chapters {
       return 0.02;
     });
     st.spawnRange = [6, 11];
-    const b = new Builder();
+    const b = new Builder().dress(DRESS);
     const pf = story.islandPier;
     const df = story.dockPier;
     const hf = story.hut;
@@ -1220,9 +1235,9 @@ export class Chapters {
     this._lamp(b, st, df.px(-1.7, -2.6), df.pz(-1.7, -2.6), true);
     const bx = pf.px(-0.55, 12.4);
     const bz = pf.pz(-0.55, 12.4);
-    pf.add(b, geo.box(), -0.55, 0.78, 12.4, 0.8, 0.6, 0.55, 0x3f6a8a);
-    pf.add(b, geo.box(), -0.55, 1.1, 12.4, 0.84, 0.06, 0.6, 0x335874);
-    pf.add(b, geo.box(), -0.55, 0.82, 12.69, 0.3, 0.12, 0.02, 0xe8e2d0);
+    pf.bev(b, -0.55, 0.78, 12.4, 0.8, 0.6, 0.55, 0x3f6a8a);
+    pf.bev(b, -0.55, 1.1, 12.4, 0.84, 0.06, 0.6, 0x335874);
+    pf.bev(b, -0.55, 0.82, 12.69, 0.3, 0.12, 0.02, 0xe8e2d0);
     st.colliders.push({ t: 1, x: bx, z: bz, r: 0.42 });
     // 섬 등잔 넷(#58): 등대 아래, 돌계단, 당직실 처마, 부두. 앞의 셋 밑 깡통에 당직 일지가 한 장씩 있다.
     const lan = (lx, lz, id, where, clue, y0 = ISLAND.top) => Object.assign(this._lantern(b, st, lx, lz, y0, id), { where, clue });
@@ -1247,8 +1262,8 @@ export class Chapters {
     };
     this.oilCans = [
       { id: 'oilCan', mesh: prop((pb) => {
-        hf.add(pb, geo.box(), 2.3, ISLAND.top + 0.26, -1.35, 0.36, 0.52, 0.22, 0xa8402f);
-        hf.add(pb, geo.box(), 2.3, ISLAND.top + 0.56, -1.35, 0.2, 0.08, 0.06, 0x3c4245);
+        hf.bev(pb, 2.3, ISLAND.top + 0.26, -1.35, 0.36, 0.52, 0.22, 0xa8402f);
+        hf.bev(pb, 2.3, ISLAND.top + 0.56, -1.35, 0.2, 0.08, 0.06, 0x3c4245);
       }) },
       { id: 'oilBottle', mesh: prop((pb) => {
         pf.add(pb, geo.cyl(8), 1.6, 0.32, 11.5, 0.16, 0.34, 0.16, 0x7a8a5a);
@@ -1257,24 +1272,24 @@ export class Chapters {
     ];
     st.colliders.push({ t: 1, x: hf.px(2.3, -1.35), z: hf.pz(2.3, -1.35), r: 0.26 });
     this.radioMesh = prop((pb) => {
-      pf.add(pb, geo.box(), -0.15, 0.56, R - 0.3, 0.34, 0.22, 0.18, 0x3a3f44);
+      pf.bev(pb, -0.15, 0.56, R - 0.3, 0.34, 0.22, 0.18, 0x3a3f44);
       pf.add(pb, geo.cyl(6), -0.05, 0.8, R - 0.3, 0.03, 0.3, 0.03, 0x2a2a2a);
     });
     // 등대 문(부두 쪽). 「둘이 정할 것」에서 할머니가 연다.
-    pf.add(b, geo.box(), 0, ISLAND.top + 0.78, 1.56, 0.72, 1.56, 0.1, 0x4b3a32);
-    pf.add(b, geo.box(), 0.22, ISLAND.top + 0.82, 1.62, 0.06, 0.06, 0.04, 0xb08a4a);
+    pf.bev(b, 0, ISLAND.top + 0.78, 1.56, 0.72, 1.56, 0.1, 0x4b3a32);
+    pf.bev(b, 0.22, ISLAND.top + 0.82, 1.62, 0.06, 0.06, 0.04, 0xb08a4a);
     // 당직실 벽의 인계부
-    hf.add(b, geo.box(), -1.05, 1.55, 1.34, 0.62, 0.78, 0.05, 0x5d4a3a);
-    hf.add(b, geo.box(), -1.05, 1.55, 1.37, 0.5, 0.64, 0.02, 0xf2ecdc);
-    hf.add(b, geo.box(), -1.05, 1.98, 1.36, 0.08, 0.1, 0.04, 0xb8b2a4);
+    hf.bev(b, -1.05, 1.55, 1.34, 0.62, 0.78, 0.05, 0x5d4a3a);
+    hf.bev(b, -1.05, 1.55, 1.37, 0.5, 0.64, 0.02, 0xf2ecdc);
+    hf.bev(b, -1.05, 1.98, 1.36, 0.08, 0.1, 0.04, 0xb8b2a4);
     // 작업배(교대 온 식당 주인이 타고 온 배)
     const wb = new Builder();
-    wb.add(geo.box(), 0, 0.25, 0, 1.5, 0.5, 3.6, 0x3f6a8a);
-    wb.add(geo.box(), 0, 0.32, 0, 1.3, 0.42, 3.3, 0x2b4a60);
-    wb.add(geo.box(), 0, 0.42, 1.95, 1.0, 0.36, 0.5, 0x3f6a8a, 0, 0.3);
-    wb.add(geo.box(), 0, 0.95, -0.6, 1.1, 0.9, 1.2, 0xe8e6de);
-    wb.add(geo.box(), 0, 1.44, -0.6, 1.24, 0.08, 1.36, 0x5a6062);
-    wb.add(geo.box(), 0, 1.05, -0.02, 0.8, 0.4, 0.04, 0x9fc4c8);
+    wb.bev(0, 0.25, 0, 1.5, 0.5, 3.6, 0x3f6a8a);
+    wb.bev(0, 0.32, 0, 1.3, 0.42, 3.3, 0x2b4a60);
+    wb.bev(0, 0.42, 1.95, 1.0, 0.36, 0.5, 0x3f6a8a, 0, 0.3);
+    wb.bev(0, 0.95, -0.6, 1.1, 0.9, 1.2, 0xe8e6de);
+    wb.bev(0, 1.44, -0.6, 1.24, 0.08, 1.36, 0x5a6062);
+    wb.bev(0, 1.05, -0.02, 0.8, 0.4, 0.04, 0x9fc4c8);
     this.workBoat = new THREE.Mesh(wb.build(), this.world.staticMat);
     this.workBoat.castShadow = true;
     this.workBoat.position.set(pf.px(-1.95, 12.0), 0, pf.pz(-1.95, 12.0));
@@ -1391,15 +1406,20 @@ export class Chapters {
   _buildRiver() {
     const st = new Stage('river', (x, z) => this._riverHeight(x - RIVER.x, z - RIVER.z));
     st.spawnRange = [8, 14];
-    const b = new Builder();
+    const b = new Builder().dress(DRESS);
     const f = new Frame(RIVER.x, RIVER.z, 0);
-    const A = (g, lx, ly, lz, sx, sy, sz, c, ry = 0, rx = 0, rz = 0) => f.add(b, g, lx, ly, lz, sx, sy, sz, c, ry, rx, rz);
+    // 손에 잡히는 크기의 상자는 모서리를 깎는다. 넓은 땅판은 맞닿은 데가 벌어지지 않게 그대로 둔다.
+    const BOX = geo.box();
+    const A = (g, lx, ly, lz, sx, sy, sz, c, ry = 0, rx = 0, rz = 0) => (g === BOX && Math.max(sx, sz) < 12 && Math.min(sx, sy, sz) > 0.03
+      ? f.bev(b, lx, ly, lz, sx, sy, sz, c, ry, rx, rz) : f.add(b, g, lx, ly, lz, sx, sy, sz, c, ry, rx, rz));
     const box = (x0, x1, z0, z1) => st.colliders.push({ t: 0, x0: RIVER.x + x0, x1: RIVER.x + x1, z0: RIVER.z + z0, z1: RIVER.z + z1 });
     const circ = (x, z, r) => st.colliders.push({ t: 1, x: RIVER.x + x, z: RIVER.z + z, r });
     const P = (x, z, extra = {}) => ({ x: RIVER.x + x, z: RIVER.z + z, ...extra });
     const tree = (x, z, s = 1) => {
       A(geo.cyl(6), x, 0.9 * s, z, 0.3 * s, 1.8 * s, 0.3 * s, 0x6b4e3a);
-      A(geo.ico(1), x, 2.5 * s, z, 2.6 * s, 2.2 * s, 2.6 * s, 0x5f7a46);
+      const k = Math.abs(Math.round(x * 3 + z));
+      A(geo.blob(2, k % 5), x, 2.5 * s, z, 2.5 * s, 2.0 * s, 2.5 * s, 0x5f7a46, k);
+      A(geo.blob(2, (k + 2) % 5), x + 0.7 * s, 2.0 * s, z + 0.4 * s, 1.6 * s, 1.3 * s, 1.6 * s, 0x5f7a46, k + 1);
       circ(x, z, 0.35 * s);
     };
 
@@ -1409,7 +1429,7 @@ export class Chapters {
     A(geo.box(), 0, -0.05, -10, 220, 0.1, 200, 0x7d8d5b);
     const water = new THREE.Mesh(
       new THREE.BoxGeometry(220, 0.04, 17),
-      new THREE.MeshStandardMaterial({ color: 0x406a74, roughness: 0.28, metalness: 0.05 }),
+      waterMaterial(),
     );
     water.position.set(RIVER.x, 0.03, RIVER.z - 38);
     water.receiveShadow = true;
@@ -1425,7 +1445,7 @@ export class Chapters {
       const col = [0xe2d6bd, 0xd9cfbf, 0xc9b9a0][i % 3];
       A(geo.box(), hx, 1.3, -55, 5, 2.6, 4, col);
       A(geo.gable(), hx, 3.1, -55, 4.2, 1.0, 5.4, [0x6d4e42, 0x5a6a7a, 0x8a3a32][i % 3], Math.PI / 2);
-      winB.add(geo.box(), RIVER.x + hx + 1.1, 1.5, RIVER.z - 52.98, 0.9, 0.8, 0.04, 0xffffff);
+      winB.bev(RIVER.x + hx + 1.1, 1.5, RIVER.z - 52.98, 0.9, 0.8, 0.04, 0xffffff);
       st.homes.push({ x: RIVER.x + hx + 1.1, y: 1.6, z: RIVER.z - 52.6 });
       tree(hx + 3.6, -58, 0.9);
     });
@@ -1470,7 +1490,7 @@ export class Chapters {
       for (let i = 0; i < 12; i++) {
         const wx = 13.8 + i * 3.1;
         if (fl === 0 && Math.abs(wx - 31) < 2) continue;
-        if (fl === 0 && i >= 7) winB.add(geo.box(), RIVER.x + wx, 1.9 + fl * 3.0, RIVER.z - 10.93, 1.5, 1.1, 0.04, 0xffffff);
+        if (fl === 0 && i >= 7) winB.bev(RIVER.x + wx, 1.9 + fl * 3.0, RIVER.z - 10.93, 1.5, 1.1, 0.04, 0xffffff);
         else A(geo.box(), wx, 1.9 + fl * 3.0, -10.95, 1.5, 1.1, 0.04, 0x6d8a92);
       }
     }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Builder, Frame, geo, tint } from './geometry.js';
 import { Rng } from './rng.js';
 import { tr, isKo } from './i18n.js';
+import { surfaceMaterial, windowMaterial, LightField, bakeGroundShade, mirrored, shared } from './surface.js';
 
 // 마을: 5x5 블록, 블록 24m(인도 포함) + 도로 8m = 피치 32m.
 export const PITCH = 32;
@@ -21,22 +22,25 @@ const LOT_Y = 0.16;
 const ROADS = [-80, -48, -16, 16, 48, 80];
 
 const C = {
-  grassOuter: 0x7d8d5b, road: 0x5a6062, line: 0xe4d9bc, crosswalk: 0xe2dfd4,
-  sidewalk: 0xbcb8ad, grass: 0x92a066, dirt: 0xa7855c, gravel: 0xa8a292, paving: 0xc3bba9, path: 0xb89f78,
-  foundation: 0x8c867b,
-  // 읍내 주택: 붉은 벽돌·미색 미장, 함석지붕은 파랑·초록·빨강
-  houseWalls: [0xeadfc8, 0xa65a48, 0xd9d4c8, 0xb8684f, 0xe6dcc4, 0x9d5544, 0xc9c2b0, 0xe0cfa8],
-  roofs: [0x3f6f9e, 0x4c8a68, 0xa8483a, 0x3d7f86, 0x5d6f95, 0x8d5236],
-  shopWalls: [0xd9ccb2, 0xc7b699, 0xb9c6c0, 0xdab9a1, 0xa3b7ab, 0xcfc4b6],
-  roofFlat: 0x8a857a, trim: 0xf1ede2, glass: 0x3d4c55, door: 0x4b3a32, wood: 0x8f6c4e, brick: 0x9a5546,
-  slab: 0xcfc9bb, tank: [0x3f8a5a, 0x3a6fa8, 0x4f9a7a], jar: 0x6a3f2c, concrete: 0x9b9a92, wire: 0x1f2326,
-  center: 0xd8ae3a, paddy: 0x6d8f87, rice: [0x8fb04c, 0x9cc057, 0x84a845],
-  pine: [0x56704a, 0x63784a, 0x4b6243, 0x77874c], leaf: [0x6f8b50, 0x8b9b54, 0x5e7c56, 0x9fa25a], trunk: 0x6b4e3a,
-  barn: 0xc4c2b8, fence: 0x8e7259, crop: [0x7e9046, 0x8fa04c, 0x6f8a42], hay: 0xd2b46b,
-  cars: [0x8f6b5a, 0x6c8791, 0xc8b88e, 0x7c8a69, 0xa45c4c, 0xd9d3c5, 0x5a6b7d], tyre: 0x2b2b2d,
-  tower: 0xbdb7a8, metal: 0x6c7377, dark: 0x2f3437, awning: [0xb5554a, 0x4f7a6e, 0xd0a14a, 0x5d6f95],
-  bench: 0x7d5e44, water: 0x58777e, pole: 0x3c4245, boxBody: 0x5f7464, sign: 0x2c3236,
+  grassOuter: 0x6d7a4a, road: 0x54595a, line: 0xe4d9bc, crosswalk: 0xd8d3c4,
+  sidewalk: 0xa9a69b, curb: 0xb9b5a8, grass: 0x7f8d52, dirt: 0x94724c, gravel: 0x958f80, paving: 0xaaa290, path: 0xa88e68,
+  foundation: 0x86827a,
+  // 읍내 주택: 붉은 벽돌·미색 미장, 함석지붕은 파랑·초록·빨강, 기와는 먹색
+  houseWalls: [0xe2d3b6, 0xa0523f, 0xcfcab9, 0xb06246, 0xdccfae, 0x94493a, 0xbdb8a2, 0xd8c294],
+  roofs: [0x35638f, 0x3f7a5b, 0x9c4133, 0x33747b, 0x4a5560, 0x565a5e],
+  shopWalls: [0xcdbd9e, 0xb9a585, 0xa6b6ae, 0xc9a68b, 0x8fa699, 0xc0b3a2],
+  roofFlat: 0x7f7c72, trim: 0xe6dfcd, glass: 0x2c3a42, door: 0x4a372b, wood: 0x7d5c40, brick: 0x8f4d3e,
+  slab: 0xbcb6a6, tank: [0x2f7a4b, 0x2c5f96, 0x3f8a6a], jar: 0x5d3524, concrete: 0x94938a, wire: 0x15191b,
+  center: 0xcf9f2c, paddy: 0x4f6f68, rice: [0x86a83f, 0x93b84c, 0x7a9e3b],
+  pine: [0x48623f, 0x556b3d, 0x3f5638, 0x657540], leaf: [0x5f7d40, 0x7b8d45, 0x50704a, 0x8f924a], trunk: 0x5f4532,
+  barn: 0xb9b6a8, fence: 0x7d654d, crop: [0x70843a, 0x809541, 0x627d38], hay: 0xc6a452,
+  cars: [0x8a5f4c, 0x567882, 0xbfae80, 0x68784f, 0x9c4b3b, 0xcfc8b8, 0x4b5c70], tyre: 0x1f2022,
+  tower: 0xb2ab99, metal: 0x737a7d, dark: 0x2a2f32, awning: [0xa8483c, 0x3f6f61, 0xc08f36, 0x4c5f86],
+  bench: 0x74553a, water: 0x2f4d54, pole: 0x2f3638, boxBody: 0x55705d, sign: 0x262c30,
 };
+// 벽돌로 쌓는 벽 색(나머지는 미장)
+const BRICKS = new Set([0xa0523f, 0xb06246, 0x94493a]);
+const TILES = new Set([0x4a5560, 0x565a5e]);
 
 const TYPES = [
   ['farm', 'houses', 'tower', 'houses', 'farm'],
@@ -104,7 +108,13 @@ const LOT_COLOR = {
   tower: C.gravel, shops: C.paving, pharmacy: C.paving, diner: C.paving,
 };
 
+const LOT_SURF = {
+  houses: 'grass', home: 'grass', park: 'grass', farm: 'dirt', barn: 'dirt',
+  tower: 'dirt', shops: 'pave', pharmacy: 'pave', diner: 'pave',
+};
+
 const WARM = new THREE.Color(1.0, 0.72, 0.42);
+const SODIUM = new THREE.Color(1.0, 0.47, 0.12); // 나트륨 가로등
 const _col = new THREE.Color();
 const _mat4 = new THREE.Matrix4();
 
@@ -366,8 +376,11 @@ export class World {
     this.root = new THREE.Group();
     scene.add(this.root);
     this.sb = new Builder();
+    this.gb = new Builder(); // 바닥(젖고 비치는 면)은 따로 모은다
+    this.spills = []; // 불 켜진 창이 바닥에 흘리는 빛: { x, z, r, zone, k }
+    this.fine = new Rng(90210 + village * 53); // 살림살이·얼룩 같은 잔장식 전용 난수(배치 난수를 건드리지 않게)
     // 전선 굵기: 휴대폰(낮은 DPR·작은 화면)에서는 0.05m가 1px보다 가늘어 끊기거나 반짝여 보여 조금 굵게(#25)
-    this.wireW = mobile ? 0.08 : 0.05;
+    this.wireW = mobile ? 0.06 : 0.032;
     this.colliders = [];
     this.lamps = [];
     this.signs = [];
@@ -418,13 +431,29 @@ export class World {
   }
 
   _ground() {
-    const b = this.sb;
-    b.add(geo.box(), 0, -0.05, 0, 300, 0.1, 300, C.grassOuter);
-    b.add(geo.box(), 0, 0, 0, EDGE * 2, 0.02, EDGE * 2, C.road);
+    const b = this.gb;
+    b.on('grass').add(geo.box(), 0, -0.05, 0, 300, 0.1, 300, C.grassOuter);
+    b.on('asphalt').add(geo.box(), 0, 0, 0, EDGE * 2, 0.02, EDGE * 2, C.road);
+    // 땜질 자국·맨홀·가장자리 흙먼지
+    const r = this.fine;
+    for (let i = 0; i < 90; i++) {
+      const rc = r.pick(ROADS.slice(1, 5));
+      const t = r.range(-76, 76), o = r.range(-3.2, 3.2);
+      const [x, z] = r.chance(0.5) ? [rc + o, t] : [t, rc + o];
+      const c = tint(r.chance(0.6) ? 0x474c4e : 0x646866, r, 0.03);
+      b.add(geo.box(), x, 0.0105, z, r.range(0.8, 2.6), 0.003, r.range(0.8, 2.6), c);
+    }
+    for (const rx of ROADS.slice(1, 5)) {
+      for (const rz of ROADS.slice(1, 5)) {
+        const x = rx + r.pick([-1.6, 1.6]), z = rz + r.range(-1.5, 1.5);
+        b.on('concrete').add(geo.cyl(20), x, 0.012, z, 0.95, 0.012, 0.95, 0x4a4e4d);
+        b.add(geo.cyl(20), x, 0.014, z, 0.72, 0.014, 0.72, 0x62665f);
+      }
+    }
   }
 
   _roads(rng) {
-    const b = this.sb;
+    const b = this.gb.on('asphalt');
     // 중앙선: 교차로 사이마다 노란 두 줄 실선
     const stops = [-EDGE + 1, ...ROADS.flatMap((r) => [r - 6, r + 6]), EDGE - 1].sort((p, q) => p - q);
     for (const rc of ROADS) {
@@ -457,9 +486,22 @@ export class World {
     const zone = ZONE_MAP[row][col];
     const cx = (col - 2) * PITCH;
     const cz = (row - 2) * PITCH;
-    const b = this.sb;
-    b.add(geo.box(), cx, 0.07, cz, 24, 0.14, 24, C.sidewalk);
-    b.add(geo.box(), cx, 0.15, cz, 20, 0.02, 20, LOT_COLOR[type]);
+    const g = this.gb;
+    g.on('pave').add(geo.box(), cx, 0.07, cz, 23.6, 0.14, 23.6, C.sidewalk);
+    for (const s of [-1, 1]) {
+      // 연석: 1.2m 토막마다 밝기가 조금씩 다르다
+      for (let k = -10; k < 10; k++) {
+        const c = tint(C.curb, this.fine, 0.05);
+        g.on('concrete').bev(cx + s * 11.9, 0.075, cz + (k + 0.5) * 1.2, 0.24, 0.16, 1.18, c, 0, 0, 0, 0.03);
+        g.bev(cx + (k + 0.5) * 1.2, 0.075, cz + s * 11.9, 1.18, 0.16, 0.24, c, 0, 0, 0, 0.03);
+      }
+    }
+    g.on(LOT_SURF[type]).add(geo.box(), cx, 0.15, cz, 20, 0.02, 20, LOT_COLOR[type]);
+    // 빗물받이
+    for (const [sx, sz] of [[1, 0.35], [-1, -0.4]]) {
+      g.on('concrete').add(geo.box(), cx + sx * 12.25, 0.013, cz + sz * 12, 0.42, 0.01, 0.9, 0x2c3032);
+      for (let k = -3; k <= 3; k++) g.add(geo.box(), cx + sx * 12.25, 0.016, cz + sz * 12 + k * 0.12, 0.38, 0.014, 0.05, 0x6a6e6c);
+    }
 
     const ctx = { cx, cz, zone, rng, row, col, near: Math.abs(row - 2) + Math.abs(col - 2) === 1 };
     const diag = (row + col) % 2 === 0 ? [[1, 1], [-1, -1]] : [[1, -1], [-1, 1]];
@@ -498,13 +540,24 @@ export class World {
   }
 
   _lamp(x, z, sx, sz, zone) {
-    const b = this.sb;
+    const b = this.sb.on('concrete');
     const dx = sx * 0.55, dz = sz * 0.55;
-    b.add(geo.box(), x, 0.2, z, 0.34, 0.12, 0.34, C.pole);
-    b.add(geo.cyl(6), x, 0.14 + 1.85, z, 0.15, 3.7, 0.15, C.pole);
-    b.add(geo.box(), x + dx / 2, 3.78, z + dz / 2, 0.08, 0.08, 0.95, C.pole, Math.atan2(sx, sz));
-    b.add(geo.box(), x + dx, 3.74, z + dz, 0.46, 0.1, 0.46, C.pole);
-    this.lamps.push({ x: x + dx, y: 3.6, z: z + dz, zone });
+    const a = Math.atan2(sx, sz);
+    b.bev(x, 0.22, z, 0.42, 0.16, 0.42, 0x6a6b66, a);
+    b.on('plain').add(geo.cyl(10, 0.42), x, 0.6, z, 0.2, 0.7, 0.2, C.pole);
+    b.add(geo.cyl(10, 0.36), x, 2.35, z, 0.14, 3.5, 0.14, C.pole);
+    // 위로 휘어 나가는 팔: 세 토막
+    const arm = [[0, 3.9], [0.16, 4.12], [0.42, 4.2], [0.8, 4.12]];
+    for (let i = 0; i < 3; i++) {
+      const [r0, y0] = arm[i], [r1, y1] = arm[i + 1];
+      const rm = (r0 + r1) / 2;
+      b.add(geo.box(), x + Math.sin(a) * rm, (y0 + y1) / 2, z + Math.cos(a) * rm, 0.07, 0.07, Math.hypot(r1 - r0, y1 - y0) + 0.04, C.pole, a, Math.atan2(y0 - y1, r1 - r0));
+    }
+    b.bev(x + dx, 4.06, z + dz, 0.34, 0.16, 0.74, 0x3a4244, a, 0, 0, 0.05);
+    b.bev(x + dx, 3.96, z + dz, 0.4, 0.06, 0.82, 0x2c3335, a, 0, 0, 0.02);
+    // 기둥 번호판
+    b.bev(x + sx * 0.06, 1.7, z + sz * 0.06, 0.16, 0.24, 0.03, 0xd9d4c4, a, 0, 0, 0.01);
+    this.lamps.push({ x: x + dx, y: 3.9, z: z + dz, zone, a });
     this._circleCollider(x, z, 0.22);
   }
 
@@ -524,11 +577,18 @@ export class World {
       a = drow > 0 ? 0 : Math.PI;
     }
     const f = new Frame(x, z, a);
-    f.add(b, geo.box(), 0, 0.22, 0, 1.3, 0.16, 0.9, C.foundation);
-    f.add(b, geo.box(), 0, 1.0, 0, 1.0, 1.4, 0.6, C.boxBody);
-    f.add(b, geo.box(), 0, 1.75, 0, 1.12, 0.1, 0.72, C.metal);
-    f.add(b, geo.box(), 0, 1.0, 0.31, 0.72, 1.05, 0.04, C.metal);
-    f.add(b, geo.box(), 0, 1.3, 0.34, 0.32, 0.24, 0.02, 0xd8b23a);
+    f.bev(b.on('concrete'), 0, 0.23, 0, 1.36, 0.2, 0.96, C.foundation);
+    f.bev(b.on('plain'), 0, 1.02, 0, 1.0, 1.42, 0.6, C.boxBody, 0, 0, 0, 0.04);
+    f.bev(b, 0, 1.77, 0, 1.16, 0.1, 0.78, 0x4b6152, 0, 0, 0, 0.04);
+    for (const s of [-1, 1]) {
+      f.bev(b, s * 0.235, 1.04, 0.31, 0.44, 1.18, 0.05, 0x5f7c67, 0, 0, 0, 0.02);
+      for (let k = 0; k < 4; k++) f.add(b, geo.box(), s * 0.235, 0.62 + k * 0.07, 0.34, 0.3, 0.025, 0.02, 0x35463b);
+    }
+    f.bev(b, 0.05, 1.05, 0.35, 0.04, 0.2, 0.05, 0xb9bdb6, 0, 0, 0, 0.01);
+    f.add(b, geo.cone(3), -0.235, 1.36, 0.342, 0.3, 0.26, 0.01, 0xe0b02c);
+    f.add(b, geo.box(), -0.235, 1.34, 0.35, 0.03, 0.12, 0.01, 0x1d1d1d, 0, 0, 0.35);
+    // 전봇대에서 내려오는 전선관
+    f.add(b, geo.cyl(8), 0.42, 1.6, -0.36, 0.08, 2.8, 0.08, 0x7b807c);
     this.fuseBoxes.push({ x, z, zone, ix: f.px(0, 0.9), iz: f.pz(0, 0.9), light: null, beacon: null });
     this.colliders.push(f.aabb(0, 0, 1.0, 0.6, 0.05));
   }
@@ -536,31 +596,55 @@ export class World {
   _windows(f, zone, w, d, floors, y0, fh, spacing, doorX, rng, st) {
     const faces = [[w, d / 2, 0, 1], [w, d / 2, 0, -1], [d, w / 2, 1, 1], [d, w / 2, 1, -1]];
     const winB = this.zones[zone].win;
+    const b = this.sb;
     for (let fi = 0; fi < 4; fi++) {
       if (st.faces && !st.faces[fi]) continue;
       const [len, off, side, sign] = faces[fi];
       const n = Math.max(1, Math.floor((len - 0.6) / spacing));
+      // 면에서 바깥으로 o만큼, 옆으로 t만큼 떨어진 자리
+      const at = (t, o) => (side ? [sign * (off + o), t] : [t, sign * (off + o)]);
+      const ry = side ? Math.PI / 2 : 0;
+      let glow = 0;
       for (let fl = st.firstFloor ?? 0; fl < floors; fl++) {
         for (let i = 0; i < n; i++) {
           const t = (i - (n - 1) / 2) * spacing;
           if (fi === 0 && fl === 0 && Math.abs(t - doorX) < st.doorClear) continue;
           if (st.skip && rng.chance(st.skip)) continue;
           const y = y0 + fl * fh + fh * st.yFrac;
-          const o = off + 0.03;
-          const lx = side ? sign * o : t;
-          const lz = side ? t : sign * o;
-          const ry = side ? Math.PI / 2 : 0;
+          const { ww, wh } = st;
+          const [gx, gz] = at(t, 0.0);
           if (rng.chance(st.lit)) {
             _col.setRGB(1, rng.range(0.8, 1), rng.range(0.6, 0.9));
-            f.add(winB, geo.box(), lx, y, lz, st.ww, st.wh, 0.08, _col, ry);
+            f.add(winB.unit(0), geo.box(), gx, y, gz, ww, wh, 0.06, _col, ry);
+            if (fl === (st.firstFloor ?? 0) && fl === 0) glow++;
           } else {
-            f.add(this.sb, geo.box(), lx, y, lz, st.ww, st.wh, 0.08, C.glass, ry);
+            f.add(b.on('plain'), geo.box(), gx, y, gz, ww, wh, 0.06, C.glass, ry);
           }
-          if (st.sill) {
-            const so = off + 0.07;
-            f.add(this.sb, geo.box(), side ? sign * so : t, y - st.wh / 2 - 0.05, side ? t : sign * so, st.ww + 0.2, 0.08, 0.16, C.trim, ry);
+          // 알루미늄 창틀: 둘레 넷, 가운데 문설주, 창턱
+          const fc = this._frame ?? C.trim;
+          const [ox, oz] = at(t, 0.045);
+          b.on('plain');
+          f.add(b, geo.box(), ox, y + wh / 2 + 0.03, oz, ww + 0.16, 0.08, 0.09, fc, ry);
+          for (const e of [-1, 1]) {
+            const [ex, ez] = at(t + e * (ww / 2 + 0.03), 0.045);
+            f.add(b, geo.box(), ex, y, ez, 0.08, wh + 0.1, 0.09, fc, ry);
+          }
+          const [mx, mz] = at(t, 0.035);
+          f.add(b, geo.box(), mx, y, mz, 0.05, wh, 0.05, fc, ry);
+          const [sx, sz] = at(t, 0.1);
+          f.bev(b.on('concrete'), sx, y - wh / 2 - 0.05, sz, ww + 0.24, 0.09, 0.22, st.sill ? C.slab : 0x9a958a, ry, 0, 0, 0.02);
+          // 1층 창에는 가끔 방범창
+          if (fl === 0 && st.sill && this.fine.chance(0.3)) {
+            for (let k = -2; k <= 2; k++) {
+              const [bx, bz] = at(t + (k * ww) / 5, 0.14);
+              f.add(b.on('plain'), geo.box(), bx, y, bz, 0.025, wh, 0.025, 0x3b4042, ry);
+            }
           }
         }
+      }
+      if (glow) {
+        const [lx, lz] = at(0, 1.5);
+        this.spills.push({ x: f.px(lx, lz), z: f.pz(lx, lz), r: 2.6 + len * 0.22, zone, k: 0.34 + 0.1 * glow });
       }
     }
   }
@@ -568,6 +652,7 @@ export class World {
   _house(x, z, a, ctx, o = {}) {
     const { rng, zone } = ctx;
     const b = this.sb;
+    const fr = this.fine;
     const f = new Frame(x, z, a);
     const w = o.w ?? rng.range(4.8, 6.4);
     const d = o.d ?? rng.range(4.4, 5.6);
@@ -576,48 +661,53 @@ export class World {
     const y0 = LOT_Y + 0.3;
     const wallH = floors * fh + 0.2;
     const top = y0 + wallH;
-    const wall = tint(o.wall ?? rng.pick(C.houseWalls), rng, 0.04);
-    const roof = tint(o.roof ?? rng.pick(C.roofs), rng, 0.04);
+    const wallHex = o.wall ?? rng.pick(C.houseWalls);
+    const wall = tint(wallHex, rng, 0.04);
+    const roofHex = o.roof ?? rng.pick(C.roofs);
+    const roof = tint(roofHex, rng, 0.04);
+    const ws = BRICKS.has(wallHex) ? 'brick' : 'plaster';
 
-    f.add(b, geo.box(), 0, LOT_Y + 0.15, 0, w + 0.24, 0.3, d + 0.24, C.foundation);
-    f.add(b, geo.box(), 0, y0 + wallH / 2, 0, w, wallH, d, wall);
-    f.add(b, geo.box(), 0, top - 0.06, 0, w + 0.08, 0.12, d + 0.08, C.trim);
+    f.bev(b.on('concrete'), 0, LOT_Y + 0.15, 0, w + 0.24, 0.3, d + 0.24, C.foundation);
+    f.bev(b.on(ws), 0, y0 + wallH / 2, 0, w, wallH, d, wall, 0, 0, 0, 0.035);
+    // 층 사이 띠
+    for (let k = 1; k < floors; k++) f.bev(b.on('concrete'), 0, y0 + k * fh, 0, w + 0.1, 0.14, d + 0.1, C.slab, 0, 0, 0, 0.03);
 
-    // 평지붕 양옥(옥상 난간·물탱크·장독)과 함석 박공지붕을 섞는다. 고르는 건 장식 난수로,
+    // 평지붕 양옥(옥상 난간·물탱크·장독)과 박공지붕을 섞는다. 고르는 건 장식 난수로,
     // 마을 난수는 박공지붕일 때와 똑같이 뽑아 순서를 지킨다.
     const flat = !o.gable && this.deco.chance(0.45);
     const rh = rng.range(1.5, 2.1);
     const chimney = rng.chance(0.45);
-    if (flat) {
-      this._flatRoof(f, w, d, top, wall);
-    } else {
-      const hw = d / 2 + 0.45;
-      const L = Math.hypot(hw, rh) + 0.1;
-      const th = Math.atan2(rh, hw);
-      f.add(b, geo.gable(), 0, top + rh / 2, 0, d, rh, w, wall, Math.PI / 2);
-      f.add(b, geo.box(), 0, top + rh / 2 + 0.05, hw / 2, w + 0.7, 0.14, L, roof, 0, th);
-      f.add(b, geo.box(), 0, top + rh / 2 + 0.05, -hw / 2, w + 0.7, 0.14, L, roof, 0, -th);
-      // 함석 골: 지붕 면을 따라 옅은 줄
-      for (let k = -2; k <= 2; k++) {
-        for (const sgn of [1, -1]) {
-          f.add(b, geo.box(), (k * (w + 0.7)) / 5.2, top + rh / 2 + 0.13, (sgn * hw) / 2, 0.06, 0.03, L * 0.98, _col.set(roof).offsetHSL(0, 0, 0.06), 0, sgn * th);
-        }
-      }
-      if (chimney) f.add(b, geo.box(), w * 0.28, top + rh * 0.7, -d * 0.18, 0.55, 1.5, 0.55, C.brick);
-    }
+    if (flat) this._flatRoof(f, w, d, top, wall, ws);
+    else this._gableRoof(f, w, d, top, rh, wall, ws, roof, TILES.has(roofHex) ? 'roof' : 'tin', chimney);
 
     const doorX = o.doorX ?? rng.range(-w * 0.2, w * 0.2);
-    f.add(b, geo.box(), doorX, y0 + 1.0, d / 2 + 0.02, 1.15, 2.1, 0.06, C.trim);
-    f.add(b, geo.box(), doorX, y0 + 0.95, d / 2 + 0.05, 0.92, 1.9, 0.06, C.door);
-    f.add(b, geo.box(), doorX, LOT_Y + 0.17, d / 2 + 0.75, 2.4, 0.18, 1.4, C.wood);
-    for (const s of [-1, 1]) f.add(b, geo.box(), doorX + s * 1.05, y0 + 1.1, d / 2 + 1.3, 0.12, 2.2, 0.12, C.trim);
-    f.add(b, geo.box(), doorX, y0 + 2.28, d / 2 + 0.8, 2.7, 0.12, 1.65, roof, 0, 0.14);
+    // 현관: 새시문, 디딤돌, 기둥 둘과 처마
+    b.on('plain');
+    f.bev(b, doorX, y0 + 1.02, d / 2 + 0.03, 1.24, 2.14, 0.1, C.trim, 0, 0, 0, 0.02);
+    f.bev(b, doorX, y0 + 0.95, d / 2 + 0.07, 0.96, 1.92, 0.07, C.door, 0, 0, 0, 0.02);
+    f.add(b, geo.box(), doorX, y0 + 1.38, d / 2 + 0.11, 0.6, 0.7, 0.02, 0x55666a);
+    f.add(b, geo.box(), doorX, y0 + 1.38, d / 2 + 0.12, 0.03, 0.7, 0.03, C.door);
+    f.bev(b, doorX + 0.36, y0 + 0.92, d / 2 + 0.13, 0.05, 0.2, 0.05, 0xc9b27a, 0, 0, 0, 0.01);
+    f.bev(b.on('concrete'), doorX, LOT_Y + 0.14, d / 2 + 0.75, 2.4, 0.26, 1.4, C.slab);
+    f.bev(b, doorX, LOT_Y + 0.06, d / 2 + 1.55, 1.7, 0.12, 0.36, C.foundation);
+    for (const s of [-1, 1]) f.bev(b.on('wood'), doorX + s * 1.05, y0 + 1.1, d / 2 + 1.3, 0.13, 2.2, 0.13, 0x6e5138, 0, 0, 0, 0.02);
+    f.bev(b, doorX, y0 + 2.17, d / 2 + 1.3, 2.4, 0.12, 0.12, 0x6e5138, 0, 0, 0, 0.02);
+    f.bev(b.on(TILES.has(roofHex) ? 'roof' : 'tin'), doorX, y0 + 2.34, d / 2 + 0.8, 2.8, 0.1, 1.75, roof, 0, 0.16, 0, 0.03);
 
+    this._frame = ws === 'brick' ? 0xd8d2c2 : 0x6b5a48;
     this._windows(f, zone, w, d, floors, y0, fh, 1.7, doorX, rng, { ww: 0.85, wh: 1.0, yFrac: 0.55, doorClear: 1.1, lit: o.lit ?? 0.7, sill: true });
+    this._frame = null;
 
     for (const s of [-1, 1]) {
-      if (rng.chance(0.7)) f.add(b, geo.ico(), s * (w / 2 - 0.4), LOT_Y + 0.35, d / 2 + 0.55, 0.9, 0.75, 0.8, tint(rng.pick(C.leaf), rng, 0.05));
+      if (rng.chance(0.7)) {
+        const c = tint(rng.pick(C.leaf), rng, 0.05);
+        const bx = s * (w / 2 - 0.4);
+        b.on('leaves');
+        f.add(b, geo.blob(1, 1), bx, LOT_Y + 0.36, d / 2 + 0.52, 0.95, 0.8, 0.75, c);
+        f.add(b, geo.blob(1, 3), bx - s * 0.42, LOT_Y + 0.26, d / 2 + 0.6, 0.6, 0.55, 0.6, c, 1.1);
+      }
     }
+    this._homeStuff(f, w, d, y0, wallH);
     this.colliders.push(f.aabb(0, 0, w + 0.24, d + 0.24));
     if (o.loot !== false) this._addLoot(f.px(doorX, d / 2 + 2.0), f.pz(doorX, d / 2 + 2.0), ctx);
     // 은신처(loot: false)는 주인공의 집이라 빼고, 나머지 집 현관 위 창가를 기억해 둔다.
@@ -631,29 +721,119 @@ export class World {
     return { f, w, d, doorX, top };
   }
 
+  // 벽에 붙은 살림: 실외기, 가스 계량기, 화분, 접시 안테나. 벽에서 0.45m 안에만 두어 걸음을 막지 않는다.
+  _homeStuff(f, w, d, y0, wallH) {
+    const b = this.sb;
+    const r = this.fine;
+    if (r.chance(0.7)) {
+      const s = r.pick([-1, 1]), z = r.range(-d * 0.3, d * 0.3);
+      const y = wallH > 4 && r.chance(0.5) ? y0 + 2.9 : y0 + 0.35;
+      this._aircon(f, s * (w / 2 + 0.2), y, z, s > 0 ? Math.PI / 2 : -Math.PI / 2);
+    }
+    if (r.chance(0.6)) {
+      const s = r.pick([-1, 1]), z = r.pick([-1, 1]) * d * 0.4;
+      f.bev(b.on('plain'), s * (w / 2 + 0.09), y0 + 1.15, z, 0.16, 0.34, 0.26, 0xc9c3b0);
+      f.add(b, geo.cyl(6), s * (w / 2 + 0.07), y0 + 1.15 + (wallH - 1.3) / 2, z, 0.05, wallH - 1.3, 0.05, 0xc2a23c);
+      f.add(b, geo.cyl(6), s * (w / 2 + 0.07), y0 + 0.5, z, 0.05, 1.0, 0.05, 0xc2a23c);
+    }
+    const n = r.int(0, 3);
+    for (let i = 0; i < n; i++) {
+      const s = r.pick([-1, 1]);
+      const x = s * r.range(w * 0.28, w * 0.42), z = d / 2 + 0.32;
+      f.add(b.on('plain'), geo.cyl(10, 0.6), x, LOT_Y + 0.17, z, 0.3, 0.3, 0.3, r.pick([0x9a4f34, 0x7b3f5a, 0x4e5a5c]));
+      f.add(b.on('leaves'), geo.blob(1, i), x, LOT_Y + 0.46, z, 0.42, 0.42, 0.42, r.pick([0x6f8f48, 0x587a44, 0x9a5a50]));
+    }
+  }
+
+  _aircon(f, x, y, z, ry) {
+    const b = this.sb.on('plain');
+    const c = Math.cos(ry), s = Math.sin(ry);
+    f.bev(b, x, y + 0.28, z, 0.84, 0.56, 0.32, 0xc8c5b8, ry, 0, 0, 0.03);
+    f.add(b, geo.cyl(16), x + s * 0.165 - c * 0.1, y + 0.28, z + c * 0.165 + s * 0.1, 0.44, 0.03, 0.44, 0x3b4143, ry, Math.PI / 2);
+    f.add(b, geo.torus(0.05), x + s * 0.18 - c * 0.1, y + 0.28, z + c * 0.18 + s * 0.1, 0.46, 0.46, 0.3, 0xa9a698, ry);
+    for (const k of [-0.3, 0.3]) f.add(b, geo.box(), x + c * k, y - 0.03, z - s * k, 0.05, 0.05, 0.36, 0x55595a, ry);
+  }
+
+  // 박공지붕: 두 경사면, 용마루, 박공널, 처마 홈통과 선홈통
+  _gableRoof(f, w, d, top, rh, wall, ws, roof, rs, chimney) {
+    const b = this.sb;
+    const hw = d / 2 + 0.5;
+    const L = Math.hypot(hw, rh) + 0.08;
+    const th = Math.atan2(rh, hw);
+    f.add(b.on(ws), geo.gable(), 0, top + rh / 2, 0, d, rh, w, wall, Math.PI / 2);
+    for (const s of [1, -1]) {
+      // 뒤쪽 면은 반 바퀴 돌려 놓아 기왓골이 늘 아래로 흐르게 한다
+      f.bev(b.on(rs), 0, top + rh / 2 + 0.05, (s * hw) / 2, w + 0.8, 0.13, L, roof, s > 0 ? 0 : Math.PI, th, 0, 0.03);
+      for (const e of [-1, 1]) f.bev(b.on('wood'), e * (w / 2 + 0.36), top + rh / 2 - 0.04, (s * hw) / 2, 0.07, 0.2, L, 0x5b4433, s > 0 ? 0 : Math.PI, th, 0, 0.015);
+      f.add(b.on('plain'), geo.cyl(8), 0, top - 0.02, s * (hw + 0.07), 0.15, w + 0.82, 0.15, 0x8b9190, 0, 0, Math.PI / 2);
+    }
+    if (rs === 'roof') {
+      const n = Math.round((w + 0.9) / 0.34);
+      for (let i = 0; i < n; i++) f.add(b.on('plain'), geo.cyl(8), -w / 2 - 0.4 + (i + 0.5) * ((w + 0.8) / n), top + rh + 0.13, 0, 0.24, (w + 0.8) / n - 0.02, 0.24, 0x3d4449, 0, 0, Math.PI / 2);
+    } else {
+      f.bev(b.on('plain'), 0, top + rh + 0.1, 0, w + 0.84, 0.07, 0.4, _col.copy(roof).multiplyScalar(0.8));
+    }
+    const ps = this.fine.pick([-1, 1]);
+    f.add(b.on('plain'), geo.cyl(8), ps * (w / 2 - 0.05), top / 2 + 0.1, d / 2 + 0.1, 0.09, top - 0.2, 0.09, 0x8b9190);
+    if (chimney) {
+      f.bev(b.on('brick'), w * 0.28, top + rh * 0.7, -d * 0.18, 0.55, 1.5, 0.55, C.brick);
+      f.bev(b.on('concrete'), w * 0.28, top + rh * 0.7 + 0.78, -d * 0.18, 0.68, 0.1, 0.68, C.slab);
+      f.add(b.on('plain'), geo.cyl(8), w * 0.28, top + rh * 0.7 + 0.95, -d * 0.18, 0.24, 0.3, 0.24, 0x6b3a2a);
+    }
+  }
+
   // 옥상: 슬래브, 낮은 난간, 물탱크(받침 위 원통), 장독 몇 개
-  _flatRoof(f, w, d, top, wall) {
+  _flatRoof(f, w, d, top, wall, ws) {
     const b = this.sb;
     const dr = this.deco;
-    f.add(b, geo.box(), 0, top + 0.08, 0, w + 0.3, 0.16, d + 0.3, C.slab);
+    const fr = this.fine;
+    f.bev(b.on('concrete'), 0, top + 0.08, 0, w + 0.36, 0.18, d + 0.36, C.slab);
+    // 옥상 바닥은 초록 방수 페인트
+    f.add(b, geo.box(), 0, top + 0.18, 0, w + 0.1, 0.02, d + 0.1, fr.pick([0x4d7a5c, 0x567f63, 0x77786f]));
     const ph = 0.55;
-    f.add(b, geo.box(), 0, top + 0.16 + ph / 2, d / 2 + 0.08, w + 0.3, ph, 0.14, wall);
-    f.add(b, geo.box(), 0, top + 0.16 + ph / 2, -d / 2 - 0.08, w + 0.3, ph, 0.14, wall);
-    f.add(b, geo.box(), w / 2 + 0.08, top + 0.16 + ph / 2, 0, 0.14, ph, d + 0.3, wall);
-    f.add(b, geo.box(), -w / 2 - 0.08, top + 0.16 + ph / 2, 0, 0.14, ph, d + 0.3, wall);
+    for (const [x, z, sx, sz] of [[0, d / 2 + 0.08, w + 0.3, 0.14], [0, -d / 2 - 0.08, w + 0.3, 0.14], [w / 2 + 0.08, 0, 0.14, d + 0.3], [-w / 2 - 0.08, 0, 0.14, d + 0.3]]) {
+      f.bev(b.on(ws), x, top + 0.16 + ph / 2, z, sx, ph, sz, wall, 0, 0, 0, 0.02);
+      f.bev(b.on('concrete'), x, top + 0.18 + ph, z, sx + 0.08, 0.07, sz + 0.08, C.slab, 0, 0, 0, 0.02);
+    }
     const tx = dr.pick([-1, 1]) * (w / 2 - 1.0);
     const tz = -d / 2 + 1.0;
-    f.add(b, geo.box(), tx, top + 0.45, tz, 1.3, 0.5, 1.3, C.dark);
-    f.add(b, geo.cyl(12), tx, top + 1.35, tz, 1.25, 1.3, 1.25, dr.pick(C.tank));
-    f.add(b, geo.cyl(12), tx, top + 2.04, tz, 0.5, 0.1, 0.5, 0x2c3a33);
+    this._waterTank(f, tx, top + 0.18, tz, 1.25, dr.pick(C.tank));
     if (dr.chance(0.6)) {
       for (let i = 0; i < 3; i++) {
         const jx = -tx * 0.5 + (i - 1) * 0.55;
         const jz = d / 2 - 0.9;
-        f.add(b, geo.sphere(8, 6), jx, top + 0.42, jz, 0.5, 0.55, 0.5, C.jar);
-        f.add(b, geo.cyl(8), jx, top + 0.72, jz, 0.34, 0.06, 0.34, 0x4a2c1f);
+        const k = 1 - i * 0.12;
+        b.on('plain');
+        f.add(b, geo.sphere(12, 8), jx, top + 0.45, jz, 0.54 * k, 0.6 * k, 0.54 * k, C.jar);
+        f.add(b, geo.cyl(12), jx, top + 0.45 + 0.29 * k, jz, 0.36 * k, 0.05, 0.36 * k, 0x3e2418);
+        f.add(b, geo.sphere(8, 5), jx, top + 0.48 + 0.29 * k, jz, 0.12, 0.08, 0.12, 0x3e2418);
       }
     }
+    // 빨랫줄: 기둥 둘과 널린 옷 몇 장
+    if (fr.chance(0.55)) {
+      const lz = 0.1;
+      b.on('plain');
+      for (const s of [-1, 1]) f.add(b, geo.cyl(6), s * (w / 2 - 0.7), top + 0.9, lz, 0.05, 1.5, 0.05, 0x8b9190);
+      f.add(b, geo.box(), 0, top + 1.6, lz, w - 1.4, 0.02, 0.02, C.wire);
+      const n = fr.int(2, 4);
+      for (let i = 0; i < n; i++) {
+        const cx = -w / 2 + 1.2 + ((w - 2.4) * (i + 0.5)) / n;
+        const h = fr.range(0.45, 0.8);
+        f.add(b, geo.box(), cx, top + 1.58 - h / 2, lz, fr.range(0.4, 0.65), h, 0.03, fr.pick([0xd8d2c4, 0x8a4a42, 0x4f6f86, 0xc9a24a, 0x6d7a5c]), 0, fr.range(-0.12, 0.12));
+      }
+    }
+  }
+
+  // 물탱크: 받침, 골이 진 통, 뚜껑, 관
+  _waterTank(f, x, y, z, s, color) {
+    const b = this.sb;
+    f.bev(b.on('concrete'), x, y + 0.18, z, s + 0.1, 0.36, s + 0.1, 0x77756c);
+    b.on('plain');
+    f.add(b, geo.cyl(18), x, y + 0.36 + s * 0.5, z, s, s, s, color);
+    for (const k of [0.2, 0.5, 0.8]) f.add(b, geo.torus(0.03, 18), x, y + 0.36 + s * k, z, s * 1.05, s * 1.05, s, color, 0, Math.PI / 2);
+    f.add(b, geo.cone(18), x, y + 0.36 + s * 1.09, z, s * 1.02, s * 0.2, s * 1.02, color);
+    f.add(b, geo.cyl(12), x, y + 0.36 + s * 1.18, z, s * 0.36, s * 0.08, s * 0.36, 0x25352c);
+    f.add(b, geo.cyl(6), x + s * 0.52, y + 0.3, z, 0.06, 0.7, 0.06, 0x9aa09e);
   }
 
   _houses(ctx) {
@@ -690,30 +870,40 @@ export class World {
     const h = floors * fh + 0.5;
     const top = y0 + h;
     const wall = tint(o.wall ?? rng.pick(C.shopWalls), rng, 0.04);
+    const fr = this.fine;
+    const ws = !o.wall && fr.chance(0.3) ? 'brick' : o.wall ? 'plaster' : fr.pick(['plaster', 'concrete']);
 
-    f.add(b, geo.box(), 0, y0 + h / 2, 0, w, h, d, wall);
-    f.add(b, geo.box(), 0, top + 0.25, d / 2 - 0.12, w, 0.5, 0.24, wall);
-    f.add(b, geo.box(), 0, top + 0.25, -d / 2 + 0.12, w, 0.5, 0.24, wall);
-    f.add(b, geo.box(), w / 2 - 0.12, top + 0.25, 0, 0.24, 0.5, d, wall);
-    f.add(b, geo.box(), -w / 2 + 0.12, top + 0.25, 0, 0.24, 0.5, d, wall);
-    f.add(b, geo.box(), 0, top + 0.03, 0, w - 0.4, 0.06, d - 0.4, C.roofFlat);
-    f.add(b, geo.box(), 0, top - 0.05, d / 2 + 0.06, w + 0.1, 0.18, 0.14, C.trim);
+    f.bev(b.on(ws), 0, y0 + h / 2, 0, w, h, d, wall, 0, 0, 0, 0.04);
+    f.bev(b.on('concrete'), 0, y0 + 0.16, 0, w + 0.08, 0.32, d + 0.08, 0x77756c);
+    f.add(b, geo.box(), 0, top + 0.03, 0, w - 0.4, 0.06, d - 0.4, fr.pick([0x5a7a63, C.roofFlat, C.roofFlat]));
+    for (const [x, z, sx, sz] of [[0, d / 2 - 0.12, w, 0.24], [0, -d / 2 + 0.12, w, 0.24], [w / 2 - 0.12, 0, 0.24, d], [-w / 2 + 0.12, 0, 0.24, d]]) {
+      f.bev(b.on(ws), x, top + 0.25, z, sx, 0.5, sz, wall, 0, 0, 0, 0.02);
+      f.bev(b.on('concrete'), x, top + 0.53, z, sx + 0.1, 0.08, sz + 0.1, C.slab, 0, 0, 0, 0.02);
+    }
+    for (let k = 1; k <= floors; k++) f.bev(b, 0, k === floors ? top - 0.05 : y0 + k * fh + 0.25, 0, w + 0.14, 0.16, d + 0.14, k === floors ? C.trim : C.slab, 0, 0, 0, 0.03);
+    for (const s of [-1, 1]) f.add(b.on('plain'), geo.cyl(8), s * (w / 2 - 0.12), top / 2 + 0.1, d / 2 + 0.09, 0.1, top - 0.3, 0.1, 0x7d8482);
     const units = rng.int(1, 3);
     for (let k = 0; k < units; k++) {
       const ux = rng.range(-w / 2 + 1.6, w / 2 - 1.6);
       const uz = rng.range(-d / 2 + 1.4, d / 2 - 1.4);
-      f.add(b, geo.box(), ux, top + 0.45, uz, 1.3, 0.8, 1.0, C.metal);
-      f.add(b, geo.cyl(8), ux + 0.3, top + 1.0, uz, 0.4, 0.3, 0.4, C.dark);
+      f.bev(b.on('plain'), ux, top + 0.55, uz, 1.3, 0.8, 1.0, 0xb4b3a8);
+      f.bev(b, ux, top + 0.12, uz, 1.4, 0.14, 1.1, 0x55595a);
+      f.add(b, geo.cyl(16), ux, top + 0.97, uz, 0.78, 0.08, 0.78, 0x33383a);
+      f.add(b, geo.torus(0.05), ux, top + 1.02, uz, 0.8, 0.8, 0.4, 0x8f918a, 0, Math.PI / 2);
+      for (let k = 0; k < 5; k++) f.add(b, geo.box(), ux, top + 0.36 + k * 0.1, uz + 0.505, 1.1, 0.03, 0.02, 0x6f716a);
     }
     if (this.deco.chance(0.6)) {
       const tx = this.deco.pick([-1, 1]) * (w / 2 - 1.2);
-      f.add(b, geo.box(), tx, top + 0.3, -d / 2 + 1.2, 1.4, 0.3, 1.4, C.dark);
-      f.add(b, geo.cyl(12), tx, top + 1.15, -d / 2 + 1.2, 1.35, 1.4, 1.35, this.deco.pick(C.tank));
+      this._waterTank(f, tx, top + 0.05, -d / 2 + 1.2, 1.35, this.deco.pick(C.tank));
     }
 
     const doorX = o.doorX ?? rng.range(-w * 0.22, w * 0.22);
-    f.add(b, geo.box(), doorX, y0 + 1.15, d / 2 + 0.03, 1.5, 2.35, 0.06, C.trim);
-    f.add(b, geo.box(), doorX, y0 + 1.1, d / 2 + 0.06, 1.25, 2.2, 0.06, C.door);
+    f.bev(b.on('concrete'), doorX, y0 + 0.07, d / 2 + 0.35, 2.0, 0.14, 0.7, C.slab);
+    f.bev(b.on('plain'), doorX, y0 + 1.2, d / 2 + 0.03, 1.5, 2.35, 0.1, 0x8a8f8c, 0, 0, 0, 0.02);
+    f.add(b, geo.box(), doorX, y0 + 1.2, d / 2 + 0.085, 1.28, 2.15, 0.02, 0x2b3336);
+    f.add(b, geo.box(), doorX, y0 + 1.2, d / 2 + 0.1, 0.06, 2.15, 0.03, 0x8a8f8c);
+    f.add(b, geo.box(), doorX, y0 + 0.3, d / 2 + 0.1, 1.28, 0.3, 0.03, 0x8a8f8c);
+    for (const s of [-1, 1]) f.add(b, geo.box(), doorX + s * 0.14, y0 + 1.15, d / 2 + 0.13, 0.04, 0.5, 0.04, 0xc7bfa5);
     const winB = this.zones[zone].win;
     for (const side of [-1, 1]) {
       const edge = side < 0 ? -w / 2 + 0.6 : w / 2 - 0.6;
@@ -722,25 +912,42 @@ export class World {
       if (len < 1.2) continue;
       const mid = (edge + inner) / 2;
       _col.setRGB(1, rng.range(0.85, 1), rng.range(0.7, 0.9));
-      f.add(o.darkFront ? b : winB, geo.box(), mid, y0 + 1.35, d / 2 + 0.04, len, 1.7, 0.08, o.darkFront ? C.glass : _col);
       const panes = Math.max(1, Math.round(len / 1.6));
-      for (let p = 0; p <= panes; p++) {
-        f.add(b, geo.box(), mid - len / 2 + (len * p) / panes, y0 + 1.35, d / 2 + 0.09, 0.08, 1.8, 0.04, C.trim);
+      if (o.darkFront) {
+        // 셔터를 내린 가게
+        f.add(b.on('plain'), geo.box(), mid, y0 + 1.35, d / 2 + 0.04, len, 1.7, 0.08, 0x7f8a88);
+        for (let k = 0; k < 11; k++) f.add(b, geo.box(), mid, y0 + 0.58 + k * 0.155, d / 2 + 0.09, len, 0.05, 0.03, 0x5e6866);
+        f.bev(b, mid, y0 + 2.28, d / 2 + 0.16, len + 0.1, 0.24, 0.26, 0x6b7573);
+      } else {
+        for (let p = 0; p < panes; p++) f.add(winB.unit(1), geo.box(), mid - len / 2 + (len * (p + 0.5)) / panes, y0 + 1.35, d / 2 + 0.04, len / panes, 1.7, 0.08, _col);
+        this.spills.push({ x: f.px(mid, d / 2 + 1.5), z: f.pz(mid, d / 2 + 1.5), r: 2.4 + len * 0.35, zone, k: 0.8 });
       }
+      b.on('plain');
+      for (let p = 0; p <= panes; p++) f.add(b, geo.box(), mid - len / 2 + (len * p) / panes, y0 + 1.35, d / 2 + 0.09, 0.07, 1.8, 0.06, 0x8a8f8c);
+      for (const y of [0.47, 2.23]) f.add(b, geo.box(), mid, y0 + y, d / 2 + 0.09, len, 0.07, 0.07, 0x8a8f8c);
+      f.bev(b.on('brick'), mid, y0 + 0.3, d / 2 + 0.05, len, 0.28, 0.12, 0x7a4436, 0, 0, 0, 0.02);
     }
     const aw = o.awning ?? rng.pick(C.awning);
     const awW = Math.min(w - 1, 7.5);
-    f.add(b, geo.box(), doorX * 0.4, y0 + 2.78, d / 2 + 0.65, awW, 0.1, 1.4, aw, 0, 0.32);
-    for (let s = 0; s < 5; s++) {
-      f.add(b, geo.box(), doorX * 0.4 - awW / 2 + awW * (s + 0.5) / 5, y0 + 2.79, d / 2 + 0.65, awW / 10, 0.11, 1.41, C.trim, 0, 0.32);
+    // 천막 차양: 세로 줄무늬와 앞에 늘어진 자락
+    b.on('plain');
+    const stripes = Math.round(awW / 0.42);
+    for (let k = 0; k < stripes; k++) {
+      const c = k % 2 ? 0xd9cfb8 : aw;
+      const sx = doorX * 0.4 - awW / 2 + (awW * (k + 0.5)) / stripes;
+      f.add(b, geo.box(), sx, y0 + 2.78, d / 2 + 0.65, awW / stripes, 0.05, 1.4, c, 0, 0.32);
+      f.add(b, geo.box(), sx, y0 + 2.45, d / 2 + 1.31, awW / stripes, k % 2 ? 0.2 : 0.26, 0.03, c);
     }
+    for (const s of [-1, 1]) f.add(b, geo.box(), doorX * 0.4 + s * (awW / 2 - 0.1), y0 + 2.5, d / 2 + 0.6, 0.04, 0.04, 1.3, 0x54595a, 0, 0.1);
     // 간판: 바탕판 + 한글 글귀. 바탕판 색은 마을 난수 순서를 지키려 뽑기만 하고 글귀 바탕색을 쓴다.
     const signW = Math.min(w - 2, 5);
     const oldSign = o.signColor ?? tint(rng.pick(C.awning), rng, 0.08);
     const si = o.signText != null ? SIGNS.findIndex((x) => x[0] === o.signText) : 2 + Math.floor(this.deco.next() * (SIGNS.length - 2));
     const sign = SIGNS[si] ? new THREE.Color(SIGNS[si][1]) : oldSign;
-    f.add(b, geo.box(), doorX * 0.4, y0 + 3.5, d / 2 + 0.08, signW, 0.9, 0.1, sign);
-    if (si >= 0) this._signQuad(zone, f, doorX * 0.4, y0 + 3.5, d / 2 + 0.135, Math.min(signW - 0.2, 3.2), 0.8, si);
+    f.bev(b, doorX * 0.4, y0 + 3.5, d / 2 + 0.05, signW + 0.14, 1.0, 0.18, 0x3b4143, 0, 0, 0, 0.03);
+    f.add(b, geo.box(), doorX * 0.4, y0 + 3.5, d / 2 + 0.12, signW, 0.86, 0.06, sign);
+    if (si >= 0) this._signQuad(zone, f, doorX * 0.4, y0 + 3.5, d / 2 + 0.16, Math.min(signW - 0.2, 3.2), 0.8, si);
+    this._shopStuff(f, w, d, y0, floors, fh, si, zone, doorX);
 
     if (floors > 1) {
       this._windows(f, zone, w, d, floors, y0, fh, 1.8, doorX, rng, { ww: 1.1, wh: 1.3, yFrac: 0.5, doorClear: 0, lit: 0.55, firstFloor: 1, skip: 0.1 });
@@ -763,6 +970,34 @@ export class World {
     return { f, w, d, top, doorX, y0 };
   }
 
+  // 가게 살림: 옆으로 내민 간판, 벽에 단 실외기, 문 앞 화분·입간판(벽에서 0.45m 안)
+  _shopStuff(f, w, d, y0, floors, fh, si, zone, doorX) {
+    const b = this.sb;
+    const r = this.fine;
+    if (si >= 0) {
+      const s = r.pick([-1, 1]);
+      const lx = s * (w / 2 - 0.45);
+      const y = y0 + (floors > 1 ? 4.7 : 3.55);
+      f.bev(b.on('plain'), lx, y, d / 2 + 0.75, 0.2, 0.92, 1.24, 0x3b4143, 0, 0, 0, 0.03);
+      for (const k of [-0.3, 0.3]) f.add(b, geo.box(), lx, y + k, d / 2 + 0.1, 0.05, 0.05, 0.3, 0x54595a);
+      for (const q of [-1, 1]) {
+        const g = new Frame(f.px(lx, d / 2 + 0.75), f.pz(lx, d / 2 + 0.75), f.a + (q * Math.PI) / 2);
+        this._signQuad(zone, g, 0, y, 0.106, 1.16, 0.5, si);
+      }
+    }
+    const n = r.int(0, 2);
+    for (let i = 0; i < n; i++) {
+      const s = r.pick([-1, 1]);
+      this._aircon(f, s * (w / 2 + 0.2), y0 + (floors > 1 ? fh + 0.6 : 0.3), r.range(-d * 0.35, d * 0.35), s > 0 ? Math.PI / 2 : -Math.PI / 2);
+    }
+    for (const s of [-1, 1]) {
+      if (!r.chance(0.55)) continue;
+      const x = doorX + s * 1.05;
+      f.add(b.on('plain'), geo.cyl(10, 0.6), x, y0 + 0.2, d / 2 + 0.34, 0.34, 0.4, 0.34, r.pick([0x8f4a32, 0x5c6462, 0x3f5a52]));
+      f.add(b.on('leaves'), geo.blob(1, 2), x, y0 + 0.66, d / 2 + 0.34, 0.5, 0.66, 0.5, r.pick([0x5d7d42, 0x748a48]));
+    }
+  }
+
   _shops(ctx, variant) {
     const { cx, cz, rng, zone } = ctx;
     const neonColors = [new THREE.Color(0.2, 0.8, 1.0), new THREE.Color(1.0, 0.3, 0.25), new THREE.Color(1.0, 0.7, 0.2)];
@@ -771,6 +1006,7 @@ export class World {
       const { f, w, d, y0 } = s;
       const lx = w / 2 - 0.6;
       const ly = y0 + 4.3;
+      this.sb.on('plain');
       f.add(this.sb, geo.box(), lx, ly, d / 2 + 0.45, 0.08, 0.08, 0.9, C.dark);
       f.add(this.sb, geo.box(), lx, ly, d / 2 + 1.05, 0.12, 1.25, 1.25, C.sign);
       const lz = d / 2 + 1.05;
@@ -786,8 +1022,8 @@ export class World {
       this._neon(zone, [{ x: f.px(0, d / 2 + 0.16), y: top - 0.3, z: f.pz(0, d / 2 + 0.16), sx: w - 0.4, sy: 0.08, sz: 0.06, ry: f.a }], pink, { x: f.px(-3, d / 2 + 1.2), y: top - 0.6, z: f.pz(-3, d / 2 + 1.2) }, 10);
       const px = -w / 2 - 1.4;
       const pz = d / 2 + 1.0;
-      f.add(this.sb, geo.cyl(6), px, 2.9, pz, 0.22, 5.6, 0.22, C.dark);
-      f.add(this.sb, geo.box(), px, 5.6, pz, 2.8, 1.4, 0.24, 0x5b2f36);
+      f.add(this.sb.on('plain'), geo.cyl(12), px, 2.9, pz, 0.22, 5.6, 0.22, C.dark);
+      f.bev(this.sb, px, 5.6, pz, 2.86, 1.46, 0.24, 0x5b2f36);
       const parts = [];
       for (const side of [-1, 1]) {
         const zz = pz + side * 0.15;
@@ -827,32 +1063,62 @@ export class World {
     for (const p of parts) nb.add(geo.box(), p.x, p.y, p.z, p.sx, p.sy, p.sz, 0xffffff, p.ry ?? 0);
     const mat = new THREE.MeshBasicMaterial({ color: 0x000000 });
     const mesh = new THREE.Mesh(nb.build(), mat);
-    this.root.add(mesh);
+    this.root.add(mirrored(mesh));
     this.signs.push({ mat, color, zone, x: light.x, y: light.y, z: light.z, power, fire: false, flick: 0, seed: hash(this.signs.length + 3) * 50, level: 0 });
   }
 
   _pineTree(x, z, s, rng, y = LOT_Y) {
     const b = this.sb;
     const col = tint(rng.pick(C.pine), rng, 0.05);
-    b.add(geo.cyl(5), x, y + 0.4 * s, z, 0.24 * s, 0.8 * s, 0.24 * s, C.trunk);
-    if (rng.chance(0.5)) {
-      b.add(geo.cone(7), x, y + 0.6 * s + 1.9 * s, z, 1.7 * s, 3.8 * s, 1.7 * s, col);
-    } else {
-      for (let k = 0; k < 3; k++) {
-        const r = (2.0 - k * 0.5) * s;
-        b.add(geo.cone(7), x, y + 0.7 * s + k * 0.85 * s + 0.75 * s, z, r, 1.6 * s, r, col, k * 0.4);
-      }
+    const slim = rng.chance(0.5);
+    b.on('wood').add(geo.cyl(7, 0.34), x, y + 0.5 * s, z, 0.3 * s, 1.0 * s, 0.3 * s, C.trunk);
+    b.on('leaves');
+    const n = slim ? 5 : 4;
+    const w = (slim ? 1.75 : 2.3) * s;
+    for (let k = 0; k < n; k++) {
+      const u = k / n;
+      const r = w * (1 - u * 0.78);
+      const hh = (slim ? 1.25 : 1.15) * s;
+      b.shade(0.72 + 0.28 * u);
+      b.add(geo.cone(9), x + Math.sin(k * 2.4 + x) * 0.05 * s, y + (0.55 + k * (slim ? 0.74 : 0.7)) * s + hh / 2, z + Math.cos(k * 2.4 + z) * 0.05 * s, r, hh, r, col, k * 0.7 + x);
     }
+    b.shade(1);
     this._circleCollider(x, z, 0.3 * s);
   }
 
   _roundTree(x, z, s, rng, y = LOT_Y) {
     const b = this.sb;
     const col = tint(rng.pick(C.leaf), rng, 0.05);
-    b.add(geo.cyl(5), x, y + 0.6 * s, z, 0.26 * s, 1.2 * s, 0.26 * s, C.trunk);
-    b.add(geo.ico(0), x, y + 1.9 * s, z, 2.1 * s, 1.9 * s, 2.1 * s, col, rng.range(0, 3));
-    if (rng.chance(0.5)) b.add(geo.ico(0), x + 0.5 * s, y + 2.5 * s, z - 0.3 * s, 1.3 * s, 1.2 * s, 1.3 * s, col, rng.range(0, 3));
+    const turn = rng.range(0, 3);
+    const tall = rng.chance(0.5);
+    if (tall) rng.range(0, 3);
+    b.on('wood').add(geo.cyl(8, 0.32), x, y + 0.75 * s, z, 0.32 * s, 1.5 * s, 0.32 * s, C.trunk);
+    // 가지 둘
+    for (const k of [0, 1]) {
+      const a = turn + k * 2.6;
+      b.add(geo.cyl(5, 0.3), x + Math.sin(a) * 0.26 * s, y + 1.45 * s, z + Math.cos(a) * 0.26 * s, 0.13 * s, 0.8 * s, 0.13 * s, C.trunk, a, 0.65);
+    }
+    // 잎 뭉치: 아래는 넓고 어둡게, 위는 좁고 밝게
+    b.on('leaves');
+    const blob = (dx, dy, dz, r, ao, seed) => b.shade(ao).add(geo.blob(2, seed), x + dx * s, y + dy * s, z + dz * s, r * s, r * 0.84 * s, r * s, col, turn + seed);
+    const far = y === 0; // 마을 밖 숲은 덩어리를 줄인다
+    for (let k = 0; k < (far ? 2 : 4); k++) {
+      const a = turn + (k * Math.PI * 2) / (far ? 2 : 4);
+      blob(Math.sin(a) * 0.55, 1.75 + (k % 2) * 0.22, Math.cos(a) * 0.55, 1.45, 0.78, k % 3);
+    }
+    blob(0.05, tall ? 2.55 : 2.3, 0, 1.6, 1, 1);
+    if (tall && !far) blob(0.35, 2.95, -0.2, 1.0, 1, 2);
+    b.shade(1);
     this._circleCollider(x, z, 0.3 * s);
+  }
+
+  // 풀포기: 밖으로 휜 잎 셋
+  _sprout(x, y, z, r, h, c, rot, surf = 'plain') {
+    const b = this.sb.on(surf);
+    for (let k = 0; k < 3; k++) {
+      const a = rot + (k * Math.PI * 2) / 3;
+      b.add(geo.cone(3), x + Math.sin(a) * r * 0.35, y + h * 0.45, z + Math.cos(a) * r * 0.35, r * 0.5, h, r * 0.3, c, a, 0.38);
+    }
   }
 
   _streetTrees(ctx) {
@@ -864,7 +1130,11 @@ export class World {
       const x = sx ? cx + sx * 11 : cx + t;
       const z = sz ? cz + sz * 11 : cz + t;
       if (this.fuseBoxes.some((f) => Math.hypot(f.x - x, f.z - z) < 2.6)) continue;
-      this.sb.add(geo.box(), x, 0.145, z, 1.1, 0.02, 1.1, 0x6e5a48);
+      this.gb.on('dirt').add(geo.box(), x, 0.145, z, 1.1, 0.02, 1.1, 0x6e5a48);
+      for (const s of [-1, 1]) {
+        this.gb.on('concrete').bev(x + s * 0.58, 0.16, z, 0.1, 0.08, 1.26, C.curb);
+        this.gb.bev(x, 0.16, z + s * 0.58, 1.06, 0.08, 0.1, C.curb);
+      }
       this._roundTree(x, z, rng.range(0.6, 0.8), rng, 0.14);
     }
   }
@@ -875,21 +1145,21 @@ export class World {
       const x = cx + rng.range(-9.5, 9.5);
       const z = cz + rng.range(-9.5, 9.5);
       const c = tint(rng.pick(C.pine), rng, 0.06);
-      this.sb.add(geo.cone(3), x, LOT_Y + 0.18, z, 0.35, 0.36, 0.35, c, rng.range(0, 3));
+      this._sprout(x, LOT_Y, z, 0.3, 0.38, c, rng.range(0, 3));
     }
   }
 
   _fence(x0, z0, x1, z1, collide = true) {
-    const b = this.sb;
+    const b = this.sb.on('wood');
     const len = Math.hypot(x1 - x0, z1 - z0);
     if (len < 0.5) return;
     const n = Math.max(1, Math.round(len / 1.3));
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      b.add(geo.box(), x0 + (x1 - x0) * t, LOT_Y + 0.45, z0 + (z1 - z0) * t, 0.11, 0.9, 0.11, C.fence);
+      b.bev(x0 + (x1 - x0) * t, LOT_Y + 0.47, z0 + (z1 - z0) * t, 0.13, 0.94, 0.13, C.fence, 0, 0, 0, 0.025);
     }
     const ry = Math.atan2(x1 - x0, z1 - z0);
-    for (const hy of [0.45, 0.75]) b.add(geo.box(), (x0 + x1) / 2, LOT_Y + hy, (z0 + z1) / 2, 0.06, 0.08, len, C.fence, ry);
+    for (const hy of [0.45, 0.75]) b.bev((x0 + x1) / 2, LOT_Y + hy, (z0 + z1) / 2, 0.05, 0.11, len, C.fence, ry, 0, 0, 0.015);
     if (collide) this._boxCollider(Math.min(x0, x1) - 0.08, Math.max(x0, x1) + 0.08, Math.min(z0, z1) - 0.08, Math.max(z0, z1) + 0.08);
   }
 
@@ -904,31 +1174,41 @@ export class World {
 
   _bench(x, z, ry) {
     const f = new Frame(x, z, ry);
-    const b = this.sb;
-    f.add(b, geo.box(), 0, LOT_Y + 0.45, 0, 1.8, 0.1, 0.5, C.bench);
-    f.add(b, geo.box(), 0, LOT_Y + 0.75, -0.22, 1.8, 0.4, 0.08, C.bench);
-    for (const s of [-0.75, 0.75]) f.add(b, geo.box(), s, LOT_Y + 0.22, 0, 0.1, 0.44, 0.45, C.dark);
+    const b = this.sb.on('wood');
+    for (const k of [-1, 0, 1]) f.bev(b, 0, LOT_Y + 0.46, k * 0.165, 1.8, 0.06, 0.14, C.bench, 0, 0, 0, 0.015);
+    for (const k of [0, 1]) f.bev(b, 0, LOT_Y + 0.68 + k * 0.18, -0.25, 1.8, 0.14, 0.05, C.bench, 0, 0, 0, 0.015);
+    b.on('plain');
+    for (const s of [-0.75, 0.75]) {
+      f.bev(b, s, LOT_Y + 0.22, 0, 0.07, 0.44, 0.42, C.dark);
+      f.bev(b, s, LOT_Y + 0.62, -0.28, 0.07, 0.56, 0.05, C.dark);
+    }
     this.colliders.push(f.aabb(0, 0, 1.8, 0.5));
   }
 
   _park(ctx) {
     const { cx, cz, rng } = ctx;
     const b = this.sb;
-    b.add(geo.box(), cx, LOT_Y + 0.012, cz, 20, 0.02, 1.8, C.path);
-    b.add(geo.box(), cx, LOT_Y + 0.012, cz, 1.8, 0.02, 20, C.path);
+    const g = this.gb.on('dirt');
+    g.add(geo.box(), cx, LOT_Y + 0.012, cz, 20, 0.02, 1.8, C.path);
+    g.add(geo.box(), cx, LOT_Y + 0.013, cz, 1.8, 0.02, 20, C.path);
     const q = rng.pick([[1, 1], [-1, 1], [1, -1], [-1, -1]]);
     const px = cx + q[0] * 5.4;
     const pz = cz + q[1] * 5.4;
-    b.add(geo.cyl(20), px, LOT_Y + 0.02, pz, 6.6, 0.05, 5.2, C.water);
-    for (let i = 0; i < 9; i++) {
-      const an = (i / 9) * Math.PI * 2;
-      b.add(geo.ico(0), px + Math.cos(an) * 3.4, LOT_Y + 0.12, pz + Math.sin(an) * 2.7, 0.7, 0.35, 0.6, 0x9d9a8e, an);
+    g.on('asphalt').add(geo.cyl(36), px, LOT_Y + 0.02, pz, 6.6, 0.05, 5.2, C.water);
+    for (let i = 0; i < 24; i++) {
+      const an = (i / 24) * Math.PI * 2;
+      const k = 0.8 + 0.4 * Math.abs(Math.sin(i * 2.3));
+      b.on('concrete').add(geo.blob(1, i % 4), px + Math.cos(an) * 3.36, LOT_Y + 0.1, pz + Math.sin(an) * 2.66, 0.72 * k, 0.42 * k, 0.6 * k, i % 3 ? 0x8f8c80 : 0x7b7a70, an);
+      if (i % 4 === 1) this._sprout(px + Math.cos(an) * 3.0, LOT_Y, pz + Math.sin(an) * 2.3, 0.34, 1.0, 0x6f8646, an);
     }
     this._circleCollider(px, pz, 2.7);
     // 가운데 조각상
-    b.add(geo.box(), cx, LOT_Y + 0.5, cz, 1.3, 1.0, 1.3, 0xb7b2a6);
-    b.add(geo.cyl(6, 0.3), cx, LOT_Y + 1.6, cz, 0.6, 1.2, 0.6, 0x7f8f88);
-    b.add(geo.ico(0), cx, LOT_Y + 2.4, cz, 0.55, 0.55, 0.55, 0x7f8f88);
+    b.on('concrete').bev(cx, LOT_Y + 0.12, cz, 1.6, 0.24, 1.6, 0xa39e90);
+    b.bev(cx, LOT_Y + 0.6, cz, 1.2, 0.8, 1.2, 0xb7b2a6);
+    b.bev(cx, LOT_Y + 1.03, cz, 1.34, 0.12, 1.34, 0xa39e90);
+    b.on('plain').add(geo.cyl(14, 0.28), cx, LOT_Y + 1.62, cz, 0.68, 1.1, 0.6, 0x5f7f74);
+    b.add(geo.sphere(14, 10), cx, LOT_Y + 2.36, cz, 0.42, 0.48, 0.42, 0x6b8d80);
+    b.add(geo.cyl(10, 0.4), cx + 0.25, LOT_Y + 2.1, cz + 0.1, 0.16, 0.8, 0.16, 0x5f7f74, 0, 0.3, -0.7);
     this._circleCollider(cx, cz, 0.85);
 
     for (let i = 0; i < 16; i++) {
@@ -943,7 +1223,8 @@ export class World {
     this._bench(cx - 1.5, cz - 4.2, -Math.PI / 2);
     const binX = cx - 1.4;
     const binZ = cz + 3.0;
-    b.add(geo.cyl(8), binX, LOT_Y + 0.45, binZ, 0.6, 0.9, 0.6, 0x55605a);
+    b.on('plain').add(geo.cyl(14), binX, LOT_Y + 0.42, binZ, 0.58, 0.84, 0.58, 0x4d6457);
+    b.add(geo.torus(0.08), binX, LOT_Y + 0.85, binZ, 0.64, 0.64, 0.4, 0x37463e, 0, Math.PI / 2);
     this._circleCollider(binX, binZ, 0.35);
     this._addLoot(cx + 3.6, cz + 0.6, ctx);
     if (rng.chance(0.6)) this._addLoot(binX - 0.8, binZ, ctx);
@@ -968,25 +1249,29 @@ export class World {
       // 정자: 낮은 마루, 기둥 넷, 기와지붕(사각뿔)
       const [x, z] = spots.splice(at, 1)[0];
       const f = new Frame(x, z, r.range(-0.2, 0.2));
-      f.add(b, geo.box(), 0, LOT_Y + 0.06, 0, 2.8, 0.1, 2.8, 0x8a6a4a);
+      b.on('wood');
+      f.bev(b, 0, LOT_Y + 0.08, 0, 2.8, 0.14, 2.8, 0x8a6a4a);
       for (const [px, pz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) {
-        f.add(b, geo.cyl(6, 0.5), px, LOT_Y + 1.15, pz, 0.2, 2.1, 0.2, 0x7a4a2e);
+        f.add(b, geo.cyl(12, 0.5), px, LOT_Y + 1.15, pz, 0.2, 2.1, 0.2, 0x7a4a2e);
         this._circleCollider(f.px(px, pz), f.pz(px, pz), 0.16);
       }
-      f.add(b, geo.box(), 0, LOT_Y + 2.25, 0, 3.0, 0.14, 3.0, 0x6a3f28);
-      f.add(b, geo.cone(4), 0, LOT_Y + 2.85, 0, 4.4, 1.1, 4.4, 0x3d4448, Math.PI / 4);
+      f.bev(b, 0, LOT_Y + 2.25, 0, 3.0, 0.18, 3.0, 0x6a3f28);
+      f.add(b.on('roof'), geo.cone(4), 0, LOT_Y + 2.88, 0, 4.4, 1.1, 4.4, 0x4a5257, Math.PI / 4);
+      f.add(b.on('plain'), geo.sphere(8, 6), 0, LOT_Y + 3.45, 0, 0.3, 0.34, 0.3, 0x3d4449);
+      for (const [px, pz, ax, az] of [[0, -1.2, 2.3, 0.06], [-1.2, 0, 0.06, 2.3]]) f.bev(b.on('wood'), px, LOT_Y + 0.55, pz, ax, 0.1, az, 0x7a4a2e, 0, 0, 0, 0.02);
     }
     const at2 = spots.findIndex(([x, z]) => free(x, z, 1.8));
     if (at2 >= 0) {
       // 운동기구: 철봉과 허리 돌리기 원판
       const [x, z] = spots[at2];
       const f = new Frame(x, z, r.range(0, Math.PI));
+      b.on('plain');
       for (const s of [-0.8, 0.8]) {
-        f.add(b, geo.cyl(6, 0.5), s, LOT_Y + 1.0, 0, 0.12, 2.0, 0.12, 0x4f7f9a);
+        f.add(b, geo.cyl(10, 0.5), s, LOT_Y + 1.0, 0, 0.12, 2.0, 0.12, 0x4f7f9a);
         this._circleCollider(f.px(s, 0), f.pz(s, 0), 0.12);
       }
       f.add(b, geo.cyl(6, 0.5), 0, LOT_Y + 1.95, 0, 0.07, 1.7, 0.07, 0xc8c2b4, 0, 0, Math.PI / 2);
-      f.add(b, geo.cyl(10, 1), 0, LOT_Y + 0.12, 1.3, 0.8, 0.08, 0.8, 0xd8a33a);
+      f.add(b, geo.cyl(16, 0.5), 0, LOT_Y + 0.12, 1.3, 0.8, 0.08, 0.8, 0xd8a33a);
       f.add(b, geo.cyl(6, 0.5), 0, LOT_Y + 0.6, 1.3, 0.1, 1.0, 0.1, 0x4f7f9a);
       this._circleCollider(f.px(0, 1.3), f.pz(0, 1.3), 0.4);
     }
@@ -999,9 +1284,10 @@ export class World {
     const z0 = withBarn ? 1.6 : -8.2;
     // 헛간 없는 농장은 물 댄 논(벼), 헛간 농장은 밭. 마을 난수 순서는 그대로 두고 색만 바꾼다.
     const paddy = !withBarn;
-    if (paddy) b.add(geo.box(), cx, LOT_Y + 0.04, cz, 18.6, 0.06, 18.6, C.paddy);
+    const g = this.gb;
+    if (paddy) g.on('asphalt').add(geo.box(), cx, LOT_Y + 0.04, cz, 18.6, 0.06, 18.6, C.paddy);
     for (let z = z0; z <= 8.3; z += 1.25) {
-      if (!paddy) b.add(geo.box(), cx, LOT_Y + 0.05, cz + z, 17.5, 0.1, 0.55, 0x8f7050);
+      if (!paddy) b.on('dirt').bev(cx, LOT_Y + 0.05, cz + z, 17.5, 0.18, 0.62, 0x8a6a4a, 0, 0, 0, 0.12);
       for (let x = -8.4; x <= 8.4; x += 0.9) {
         if (Math.abs(x) < 1.4) continue;
         const c = tint(rng.pick(paddy ? C.rice : C.crop), rng, 0.05);
@@ -1009,19 +1295,22 @@ export class World {
         const jx = rng.range(-0.1, 0.1);
         const hgt = rng.range(0.5, 0.75);
         const rot = rng.range(0, 3);
-        b.add(geo.cone(5), cx + x + jx, LOT_Y + (paddy ? 0.3 : 0.38), cz + z, paddy ? 0.3 : 0.42, paddy ? hgt * 0.8 : hgt, paddy ? 0.3 : 0.42, c, rot);
+        this._sprout(cx + x + jx, LOT_Y + 0.05, cz + z, paddy ? 0.34 : 0.46, paddy ? hgt * 0.95 : hgt, c, rot);
       }
     }
     // 논두렁: 가운데 통로 양옆 흙둑
-    if (paddy) for (const s of [-1, 1]) b.add(geo.box(), cx + s * 1.05, LOT_Y + 0.1, cz, 0.5, 0.14, 18.6, 0x8f7a58);
+    if (paddy) for (const s of [-1, 1]) b.on('dirt').bev(cx + s * 1.05, LOT_Y + 0.1, cz, 0.5, 0.18, 18.6, 0x8f7a58, 0, 0, 0, 0.08);
     if (withBarn) {
       const f = new Frame(cx - 2.5, cz - 4.2, 0);
       const w = 10, d = 7.2, h = 5.0, top = LOT_Y + h;
-      f.add(b, geo.box(), 0, LOT_Y + h / 2, 0, w, h, d, C.barn);
+      f.bev(b.on('tin'), 0, LOT_Y + h / 2, 0, w, h, d, C.barn);
+      f.bev(b.on('concrete'), 0, LOT_Y + 0.2, 0, w + 0.14, 0.4, d + 0.14, C.foundation);
+      b.on('tin');
       const rh = 3.0, hw = d / 2 + 0.5, L = Math.hypot(hw, rh) + 0.1, th = Math.atan2(rh, hw);
       f.add(b, geo.gable(), 0, top + rh / 2, 0, d, rh, w, C.barn, Math.PI / 2);
-      f.add(b, geo.box(), 0, top + rh / 2 + 0.06, hw / 2, w + 0.6, 0.16, L, 0x3f6f9e, 0, th);
-      f.add(b, geo.box(), 0, top + rh / 2 + 0.06, -hw / 2, w + 0.6, 0.16, L, 0x3f6f9e, 0, -th);
+      for (const s of [1, -1]) f.bev(b, 0, top + rh / 2 + 0.06, (s * hw) / 2, w + 0.6, 0.14, L, 0x35638f, s > 0 ? 0 : Math.PI, th);
+      f.bev(b.on('plain'), 0, top + rh + 0.12, 0, w + 0.64, 0.08, 0.5, 0x2a5075);
+      b.on('wood');
       f.add(b, geo.box(), 0, LOT_Y + 1.6, d / 2 + 0.04, 3.4, 3.2, 0.08, 0xefe8da);
       f.add(b, geo.box(), 0, LOT_Y + 1.6, d / 2 + 0.07, 3.0, 2.9, 0.06, 0x7c3a2d);
       f.add(b, geo.box(), 0, LOT_Y + 1.6, d / 2 + 0.1, 0.16, 3.9, 0.04, 0xefe8da, 0, 0, 0.83);
@@ -1032,9 +1321,9 @@ export class World {
       this._addLoot(f.px(0, d / 2 + 1.4), f.pz(0, d / 2 + 1.4), ctx);
       // 사일로
       const sx = cx + 6.0, sz = cz - 5.0;
-      b.add(geo.cyl(12), sx, LOT_Y + 3.6, sz, 3.0, 7.2, 3.0, 0xc9c1b0);
-      b.add(geo.sphere(12, 6), sx, LOT_Y + 7.2, sz, 3.0, 2.2, 3.0, 0x8a8f8c);
-      for (const k of [1.6, 3.6, 5.6]) b.add(geo.cyl(12), sx, LOT_Y + k, sz, 3.08, 0.12, 3.08, 0x9a9384);
+      b.on('tin').add(geo.cyl(24), sx, LOT_Y + 3.6, sz, 3.0, 7.2, 3.0, 0xb9b5a8);
+      b.on('plain').add(geo.sphere(24, 10), sx, LOT_Y + 7.2, sz, 3.0, 2.2, 3.0, 0x8a8f8c);
+      for (const k of [1.6, 3.6, 5.6]) b.add(geo.cyl(24), sx, LOT_Y + k, sz, 3.08, 0.12, 3.08, 0x9a9384);
       this._circleCollider(sx, sz, 1.6);
     }
     // 건초 더미, 상자
@@ -1042,31 +1331,34 @@ export class World {
     for (let i = 0; i < bales; i++) {
       const hx = cx + rng.pick([-7.5, 7.5]) + rng.range(-0.5, 0.5);
       const hz = cz + (withBarn ? rng.range(2, 8) : rng.range(-8, 8));
-      b.add(geo.cyl(10), hx, LOT_Y + 0.6, hz, 1.2, 1.1, 1.2, C.hay, 0, 0, Math.PI / 2);
+      b.on('grass').add(geo.cyl(18), hx, LOT_Y + 0.6, hz, 1.2, 1.1, 1.2, C.hay, 0, 0, Math.PI / 2);
+      for (const k of [-0.28, 0.28]) b.on('plain').add(geo.cyl(18), hx + k, LOT_Y + 0.6, hz, 1.22, 0.04, 1.22, 0x7f6a34, 0, 0, Math.PI / 2);
       this._circleCollider(hx, hz, 0.65);
     }
     const crX = cx + 1.0 + rng.range(-0.2, 0.2);
     const crZ = cz + (withBarn ? 0.4 : rng.range(-6, 6));
-    b.add(geo.box(), crX, LOT_Y + 0.4, crZ, 0.85, 0.8, 0.85, C.wood, 0.3);
-    b.add(geo.box(), crX, LOT_Y + 0.4, crZ, 0.9, 0.12, 0.9, 0x6e543d, 0.3);
+    b.on('wood').bev(crX, LOT_Y + 0.4, crZ, 0.82, 0.78, 0.82, C.wood, 0.3);
+    for (const y of [0.08, 0.72]) b.bev(crX, LOT_Y + y, crZ, 0.9, 0.12, 0.9, 0x6e543d, 0.3, 0, 0, 0.02);
     this._circleCollider(crX, crZ, 0.5);
     this._addLoot(crX - 0.9, crZ, ctx);
     // 허수아비
     if (!withBarn) {
       const sx = cx - 4.5, sz = cz + rng.range(-5, 5);
-      b.add(geo.box(), sx, LOT_Y + 1.0, sz, 0.1, 2.0, 0.1, C.wood);
+      b.on('wood').add(geo.box(), sx, LOT_Y + 1.0, sz, 0.1, 2.0, 0.1, C.wood);
       b.add(geo.box(), sx, LOT_Y + 1.5, sz, 1.4, 0.08, 0.08, C.wood);
-      b.add(geo.box(), sx, LOT_Y + 1.35, sz, 0.55, 0.7, 0.3, 0x7d6a92);
-      b.add(geo.cone(7), sx, LOT_Y + 2.1, sz, 0.8, 0.4, 0.8, C.hay);
+      b.on('plain').bev(sx, LOT_Y + 1.35, sz, 0.55, 0.74, 0.3, 0x5d5478, 0, 0, 0, 0.08);
+      for (const q of [-1, 1]) b.bev(sx + q * 0.5, LOT_Y + 1.5, sz, 0.5, 0.24, 0.24, 0x5d5478, 0, 0, q * -0.12, 0.05);
+      b.add(geo.sphere(12, 8), sx, LOT_Y + 1.95, sz, 0.38, 0.42, 0.38, 0xc9b48a);
+      b.on('grass').add(geo.cone(16), sx, LOT_Y + 2.22, sz, 0.95, 0.4, 0.95, C.hay);
     }
   }
 
   _tower(ctx) {
     const { cx, cz, rng } = ctx;
-    const b = this.sb;
+    const b = this.sb.on('plain');
     const tx = cx + 2.5, tz = cz - 2.0;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      b.add(geo.cyl(6), tx + sx * 1.4, LOT_Y + 3.6, tz + sz * 1.4, 0.22, 7.2, 0.22, C.metal);
+      b.add(geo.cyl(10), tx + sx * 1.4, LOT_Y + 3.6, tz + sz * 1.4, 0.22, 7.2, 0.22, C.metal);
       this._circleCollider(tx + sx * 1.4, tz + sz * 1.4, 0.2);
     }
     for (const y of [2.4, 4.8]) {
@@ -1075,18 +1367,31 @@ export class World {
       b.add(geo.box(), tx - 1.4, LOT_Y + y, tz, 0.1, 0.1, 2.8, C.metal);
       b.add(geo.box(), tx + 1.4, LOT_Y + y, tz, 0.1, 0.1, 2.8, C.metal);
     }
-    b.add(geo.cyl(14), tx, LOT_Y + 8.4, tz, 4.4, 2.6, 4.4, C.tower);
-    b.add(geo.cyl(14), tx, LOT_Y + 7.15, tz, 4.6, 0.12, 4.6, 0x8aa497);
-    b.add(geo.cone(14), tx, LOT_Y + 10.25, tz, 4.7, 1.1, 4.7, 0x8aa497);
-    b.add(geo.box(), tx + 2.25, LOT_Y + 4.5, tz, 0.08, 6.0, 0.4, C.metal);
+    b.on('concrete').add(geo.cyl(28), tx, LOT_Y + 8.4, tz, 4.4, 2.6, 4.4, C.tower);
+    b.on('plain').add(geo.cyl(28), tx, LOT_Y + 7.12, tz, 5.0, 0.14, 5.0, 0x5f7a70);
+    b.on('tin').add(geo.cone(28), tx, LOT_Y + 10.25, tz, 4.8, 1.1, 4.8, 0x5f8577);
+    b.on('plain');
+    for (const y of [7.6, 9.4]) b.add(geo.torus(0.012, 28), tx, LOT_Y + y, tz, 4.56, 4.56, 3, 0x7d8378, 0, Math.PI / 2);
+    b.add(geo.torus(0.008, 28), tx, LOT_Y + 7.95, tz, 4.98, 4.98, 3, C.metal, 0, Math.PI / 2);
+    for (let k = 0; k < 14; k++) b.add(geo.box(), tx + Math.sin(k * 0.4488) * 2.46, LOT_Y + 7.55, tz + Math.cos(k * 0.4488) * 2.46, 0.04, 0.8, 0.04, C.metal);
+    // 엇갈린 버팀대와 사다리
+    for (const [y0, y1] of [[0.2, 2.4], [2.4, 4.8], [4.8, 7.0]]) {
+      const L = Math.hypot(2.8, y1 - y0), th = Math.atan2(y1 - y0, 2.8);
+      for (const q of [-1, 1]) {
+        b.add(geo.box(), tx, LOT_Y + (y0 + y1) / 2, tz + 1.4, L, 0.05, 0.05, 0x5f6668, 0, 0, q * th);
+        b.add(geo.box(), tx + 1.4, LOT_Y + (y0 + y1) / 2, tz, L, 0.05, 0.05, 0x5f6668, Math.PI / 2, 0, q * th);
+      }
+    }
+    for (const q of [-0.2, 0.2]) b.add(geo.box(), tx + 2.42, LOT_Y + 3.6, tz + q, 0.05, 7.2, 0.05, C.metal);
+    for (let k = 0; k < 20; k++) b.add(geo.box(), tx + 2.42, LOT_Y + 0.3 + k * 0.36, tz, 0.04, 0.04, 0.4, C.metal);
     // 창고
     const f = new Frame(cx - 5.5, cz + 4.5, 0);
     const w = 4.6, d = 3.6, h = 2.6;
-    f.add(b, geo.box(), 0, LOT_Y + h / 2, 0, w, h, d, 0xb9b39e);
+    f.bev(b.on('concrete'), 0, LOT_Y + h / 2, 0, w, h, d, 0xb9b39e);
     const rh = 1.2, hw = d / 2 + 0.3, L = Math.hypot(hw, rh) + 0.1, th = Math.atan2(rh, hw);
     f.add(b, geo.gable(), 0, LOT_Y + h + rh / 2, 0, d, rh, w, 0xb9b39e, Math.PI / 2);
-    f.add(b, geo.box(), 0, LOT_Y + h + rh / 2 + 0.05, hw / 2, w + 0.5, 0.12, L, C.metal, 0, th);
-    f.add(b, geo.box(), 0, LOT_Y + h + rh / 2 + 0.05, -hw / 2, w + 0.5, 0.12, L, C.metal, 0, -th);
+    for (const s of [1, -1]) f.bev(b.on('tin'), 0, LOT_Y + h + rh / 2 + 0.05, (s * hw) / 2, w + 0.5, 0.12, L, 0x7f8b88, s > 0 ? 0 : Math.PI, th);
+    b.on('wood');
     f.add(b, geo.box(), 0, LOT_Y + 1.0, d / 2 + 0.04, 1.6, 2.0, 0.06, 0x6b6358);
     this.colliders.push(f.aabb(0, 0, w, d));
     this._addLoot(f.px(0, d / 2 + 1.3), f.pz(0, d / 2 + 1.3), ctx);
@@ -1105,33 +1410,41 @@ export class World {
     this._house(cx, cz - 2.5, 0, ctx, { w: 7.2, d: 5.6, floors: 1, wall: 0xe9d6b4, roof: 0x3f6f9e, doorX: 0, lit: 1, loot: false, gable: true });
     // 정원, 장작, 발전기, 모닥불
     for (const s of [-1, 1]) {
-      b.add(geo.box(), cx + s * 6.5, LOT_Y + 0.15, cz - 3, 2.6, 0.3, 4.6, 0x7a5a42);
+      b.on('wood').bev(cx + s * 6.5, LOT_Y + 0.15, cz - 3, 2.6, 0.34, 4.6, 0x7a5a42);
+      b.on('dirt').add(geo.box(), cx + s * 6.5, LOT_Y + 0.33, cz - 3, 2.4, 0.02, 4.4, 0x5f4631);
+      b.on('leaves');
       for (let i = 0; i < 6; i++) {
-        b.add(geo.ico(0), cx + s * 6.5 + rng.range(-0.9, 0.9), LOT_Y + 0.5, cz - 3 + rng.range(-1.9, 1.9), 0.5, 0.45, 0.5, tint(rng.pick(C.crop), rng, 0.06));
+        b.add(geo.blob(1, i % 4), cx + s * 6.5 + rng.range(-0.9, 0.9), LOT_Y + 0.5, cz - 3 + rng.range(-1.9, 1.9), 0.62, 0.52, 0.62, tint(rng.pick(C.crop), rng, 0.06));
       }
       this._boxCollider(cx + s * 6.5 - 1.3, cx + s * 6.5 + 1.3, cz - 5.3, cz - 0.7);
     }
     const gx = cx + 7.5, gz = cz + 5.5;
-    b.add(geo.box(), gx, LOT_Y + 0.5, gz, 1.6, 1.0, 1.0, 0x6d7a5c);
-    b.add(geo.cyl(8), gx + 0.5, LOT_Y + 1.25, gz, 0.2, 0.6, 0.2, C.dark);
+    b.on('plain').bev(gx, LOT_Y + 0.12, gz, 1.7, 0.16, 1.1, 0x3b4143);
+    b.bev(gx, LOT_Y + 0.56, gz, 1.56, 0.8, 0.96, 0x9c7a2c, 0, 0, 0, 0.08);
+    for (let k = 0; k < 6; k++) b.add(geo.box(), gx + 0.38, LOT_Y + 0.36 + k * 0.08, gz + 0.485, 0.6, 0.03, 0.02, 0x5a4718);
+    b.bev(gx - 0.4, LOT_Y + 0.62, gz + 0.48, 0.5, 0.5, 0.05, 0x2c3233, 0, 0, 0, 0.02);
+    b.add(geo.cyl(12), gx - 0.1, LOT_Y + 1.02, gz, 0.6, 0.2, 0.6, 0x4a4f50);
+    b.add(geo.cyl(10), gx + 0.55, LOT_Y + 1.25, gz, 0.16, 0.7, 0.16, C.dark);
+    b.on('plain');
     this._boxCollider(gx - 0.85, gx + 0.85, gz - 0.55, gz + 0.55);
     this.homeBreaker = { x: gx, z: gz, zone: 'H', ix: gx, iz: gz + 1.25, home: true };
     this._neon('H', [{ x: gx - 0.4, y: LOT_Y + 1.05, z: gz + 0.51, sx: 0.12, sy: 0.12, sz: 0.04 }], new THREE.Color(0.3, 1.0, 0.4), { x: gx, y: 1.6, z: gz + 0.8 }, 3);
     const fx = cx - 4.2, fz = cz + 4.8;
-    for (let i = 0; i < 7; i++) {
-      const an = (i / 7) * Math.PI * 2;
-      b.add(geo.ico(0), fx + Math.cos(an) * 0.75, LOT_Y + 0.12, fz + Math.sin(an) * 0.75, 0.38, 0.26, 0.38, 0x8c887e, an);
+    this.gb.on('dirt').add(geo.cyl(20), fx, LOT_Y + 0.012, fz, 3.4, 0.02, 3.4, 0x6f5a43);
+    for (let i = 0; i < 10; i++) {
+      const an = (i / 10) * Math.PI * 2;
+      b.on('concrete').add(geo.blob(1, i % 4), fx + Math.cos(an) * 0.75, LOT_Y + 0.12, fz + Math.sin(an) * 0.75, 0.42, 0.32, 0.36, 0x7d796f, an);
     }
-    for (let i = 0; i < 3; i++) b.add(geo.box(), fx, LOT_Y + 0.15, fz, 1.1, 0.14, 0.18, 0x5a4232, (i * Math.PI) / 3);
+    for (let i = 0; i < 3; i++) b.on('wood').add(geo.cyl(8), fx, LOT_Y + 0.16, fz, 0.17, 1.1, 0.17, 0x4a3526, (i * Math.PI) / 3, 0, Math.PI / 2 + 0.1);
     this._circleCollider(fx, fz, 0.8);
     const fire = new Builder();
     fire.add(geo.cone(5), fx, LOT_Y + 0.55, fz, 0.6, 0.8, 0.6, 0xffffff);
     fire.add(geo.cone(5), fx + 0.15, LOT_Y + 0.45, fz + 0.1, 0.4, 0.55, 0.4, 0xffffff, 1);
     const fireMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    this.root.add(new THREE.Mesh(fire.build(), fireMat));
+    this.root.add(mirrored(new THREE.Mesh(fire.build(), fireMat)));
     this.signs.push({ mat: fireMat, color: new THREE.Color(1.0, 0.45, 0.12), zone: 'H', x: fx, y: 1.3, z: fz, power: 16, fire: true, flick: 0, seed: 7, level: 0 });
     this._bench(fx + 2.3, fz + 0.2, -Math.PI / 2);
-    for (let i = 0; i < 3; i++) b.add(geo.cyl(7), cx + 4.6, LOT_Y + 0.22 + i * 0.4, cz + 1.3 + (i % 2) * 0.2, 0.36, 1.4, 0.36, 0x7a5a40, 0, Math.PI / 2);
+    for (let i = 0; i < 3; i++) b.on('wood').add(geo.cyl(12), cx + 4.6, LOT_Y + 0.22 + i * 0.4, cz + 1.3 + (i % 2) * 0.2, 0.36, 1.4, 0.36, 0x7a5a40, 0, Math.PI / 2);
     this._boxCollider(cx + 3.8, cx + 5.4, cz + 1.0, cz + 1.8);
     this._pineTree(cx - 8, cz + 8, 1.0, rng);
     this._roundTree(cx + 8.2, cz - 8.2, 1.1, rng);
@@ -1154,7 +1467,8 @@ export class World {
       const x = rng.range(-100, 100);
       const z = rng.range(-100, 100);
       if (Math.max(Math.abs(x), Math.abs(z)) < 85) continue;
-      this.sb.add(geo.cone(3), x, 0.18, z, 0.4, 0.4, 0.4, tint(rng.pick(C.pine), rng, 0.06), rng.range(0, 3));
+      const c = tint(rng.pick(C.pine), rng, 0.06);
+      this._sprout(x, 0, z, 0.36, 0.44, c, rng.range(0, 3));
     }
   }
 
@@ -1177,18 +1491,44 @@ export class World {
       const a = (vertical ? 0 : Math.PI / 2) + (rng.chance(0.5) ? Math.PI : 0) + rng.range(-0.08, 0.08);
       const f = new Frame(x, z, a);
       const body = tint(rng.pick(C.cars), rng, 0.04);
-      f.add(b, geo.box(), 0, 0.62, 0, 1.8, 0.66, 3.9, body);
-      f.add(b, geo.box(), 0, 1.22, -0.25, 1.6, 0.58, 2.0, C.glass);
-      f.add(b, geo.box(), 0, 1.53, -0.25, 1.62, 0.06, 1.9, body);
-      f.add(b, geo.box(), 0, 0.62, 1.96, 1.6, 0.18, 0.04, 0xd8d0b8);
-      for (const [wx, wz] of [[-0.9, 1.25], [0.9, 1.25], [-0.9, -1.25], [0.9, -1.25]]) {
-        f.add(b, geo.cyl(8), wx, 0.35, wz, 0.7, 0.26, 0.7, C.tyre, 0, 0, Math.PI / 2);
-      }
+      this._carBody(f, body);
       const box = f.aabb(0, 0, 1.8, 3.9, 0.05);
       box.car = true;
       this.colliders.push(box);
       if (rng.chance(0.55)) this._addLoot(f.px(0, -2.6), f.pz(0, -2.6), { near: false });
       made++;
+    }
+  }
+
+  // 버려진 승용차. 유리는 짙고, 앞뒤 등·범퍼·바퀴 테를 갖춘다.
+  _carBody(f, body) {
+    const b = this.sb.on('plain');
+    const dark = _col.copy(body).multiplyScalar(0.7).clone();
+    f.bev(b, 0, 0.6, 0, 1.76, 0.44, 3.86, body, 0, 0, 0, 0.12);
+    f.bev(b, 0, 0.42, 0, 1.7, 0.2, 3.7, dark, 0, 0, 0, 0.06);
+    f.bev(b, 0, 0.8, 1.28, 1.62, 0.16, 1.22, body, 0, 0.05, 0, 0.07);
+    f.bev(b, 0, 0.82, -1.55, 1.62, 0.14, 0.7, body, 0, -0.06, 0, 0.06);
+    // 객실: 창 띠, 지붕, 앞뒤 유리
+    f.bev(b, 0, 1.08, -0.35, 1.5, 0.5, 1.7, 0x1f2a2f, 0, 0, 0, 0.1);
+    f.bev(b, 0, 1.36, -0.38, 1.42, 0.1, 1.45, body, 0, 0, 0, 0.05);
+    f.add(b, geo.box(), 0, 1.08, 0.56, 1.36, 0.03, 0.66, 0x33454c, 0, 0.86);
+    f.add(b, geo.box(), 0, 1.09, -1.24, 1.36, 0.03, 0.56, 0x2b3a40, 0, -0.95);
+    for (const s of [-1, 1]) {
+      for (const z of [0.42, -0.4, -1.14]) f.bev(b, s * 0.745, 1.1, z, 0.05, 0.48, 0.08, body, 0, z > 0 ? -0.4 : z < -1 ? 0.35 : 0, 0, 0.015);
+      f.add(b, geo.box(), s * 0.885, 0.62, -0.38, 0.01, 0.4, 0.015, dark);
+      f.bev(b, s * 0.96, 0.96, 0.45, 0.16, 0.12, 0.1, body, 0, 0, 0, 0.03);
+      f.bev(b, s * 0.62, 0.64, 1.93, 0.36, 0.16, 0.05, 0xe6dcc0, 0, 0, 0, 0.03);
+      f.bev(b, s * 0.66, 0.68, -1.93, 0.3, 0.16, 0.05, 0x7c2320, 0, 0, 0, 0.03);
+      f.add(b, geo.box(), s * 0.885, 0.74, -0.7, 0.02, 0.03, 0.16, 0xa9a99f);
+    }
+    f.bev(b, 0, 0.44, 1.93, 1.72, 0.18, 0.14, 0x3a3f41);
+    f.bev(b, 0, 0.44, -1.93, 1.72, 0.18, 0.14, 0x3a3f41);
+    f.add(b, geo.box(), 0, 0.62, 1.945, 0.7, 0.14, 0.03, 0x272c2e);
+    f.add(b, geo.box(), 0, 0.56, -1.95, 0.44, 0.12, 0.02, 0xd8d3c4);
+    for (const [wx, wz] of [[-0.8, 1.2], [0.8, 1.2], [-0.8, -1.2], [0.8, -1.2]]) {
+      f.add(b, geo.cyl(16), wx, 0.33, wz, 0.66, 0.24, 0.66, C.tyre, 0, 0, Math.PI / 2);
+      f.add(b, geo.cyl(12), wx * 1.03, 0.33, wz, 0.4, 0.24, 0.4, 0x8d918c, 0, 0, Math.PI / 2);
+      f.add(b, geo.cyl(8), wx * 1.05, 0.33, wz, 0.14, 0.24, 0.14, 0x4a4f50, 0, 0, Math.PI / 2);
     }
   }
 
@@ -1221,14 +1561,19 @@ export class World {
     for (const poles of lines) {
       for (const P of poles) {
         const across = P.along === 'z' ? [1, 0] : [0, 1];
-        b.add(geo.cyl(8, 0.36), P.x, 3.8, P.z, 0.3, 7.6, 0.3, C.concrete);
-        b.add(geo.cyl(8), P.x, 1.0, P.z, 0.33, 0.7, 0.33, 0xd6b03a); // 노란 전주 표지
-        b.add(geo.box(), P.x, HV - 0.12, P.z, across[0] ? 1.8 : 0.12, 0.12, across[1] ? 1.8 : 0.12, 0x4a4e50);
-        for (const k of [-0.75, 0, 0.75]) b.add(geo.cyl(6), P.x + across[0] * k, HV - 0.02, P.z + across[1] * k, 0.1, 0.18, 0.1, 0xd8d4c8);
+        b.on('concrete').add(geo.cyl(12, 0.36), P.x, 3.8, P.z, 0.3, 7.6, 0.3, C.concrete);
+        b.on('plain');
+        for (let k = 0; k < 4; k++) b.add(geo.cyl(12), P.x, 0.8 + k * 0.2, P.z, 0.325, 0.2, 0.325, k % 2 ? 0x2a2c2c : 0xcfa132); // 노랑·검정 전주 표지
+        b.bev(P.x, HV - 0.12, P.z, across[0] ? 1.8 : 0.12, 0.12, across[1] ? 1.8 : 0.12, 0x5c6163, 0, 0, 0, 0.02);
+        b.bev(P.x, 5.18, P.z, across[0] ? 0.7 : 0.1, 0.1, across[1] ? 0.7 : 0.1, 0x5c6163, 0, 0, 0, 0.02);
+        for (let k = 0; k < 9; k++) b.add(geo.box(), P.x + across[1] * (k % 2 ? 0.17 : -0.17), 2.2 + k * 0.36, P.z + across[0] * (k % 2 ? 0.17 : -0.17), across[1] ? 0.18 : 0.03, 0.03, across[0] ? 0.18 : 0.03, 0x5c6163);
+        b.bev(P.x + across[0] * 0.2, 2.5, P.z + across[1] * 0.2, 0.22, 0.34, 0.22, 0x8f948f, 0, 0, 0, 0.03);
+        for (const k of [-0.75, 0, 0.75]) b.add(geo.cyl(8, 0.3), P.x + across[0] * k, HV - 0.02, P.z + across[1] * k, 0.1, 0.18, 0.1, 0xd8d4c8);
         if (dr.chance(0.45)) {
           const tx = P.x + across[0] * 0.38, tz = P.z + across[1] * 0.38;
-          b.add(geo.cyl(10), tx, 5.55, tz, 0.55, 0.9, 0.55, 0x8c9294); // 변압기
-          b.add(geo.cyl(10), tx, 6.05, tz, 0.6, 0.1, 0.6, 0x6c7274);
+          b.add(geo.cyl(18), tx, 5.95, tz, 0.55, 0.9, 0.55, 0x8c9294); // 변압기
+          for (const k of [5.55, 6.42]) b.add(geo.cyl(18), tx, k, tz, 0.61, 0.07, 0.61, 0x6c7274);
+          for (const k of [-0.12, 0.12]) b.add(geo.cyl(8, 0.3), tx + k, 6.56, tz, 0.09, 0.22, 0.09, 0x7a4a38);
         }
         this.colliders.push({ t: 1, x: P.x, z: P.z, r: 0.17, pole: true });
       }
@@ -1262,7 +1607,7 @@ export class World {
       const ry = Math.atan2(dx, dz);
       const rx = Math.atan2(-dy, h);
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, mz = (z0 + z1) / 2;
-      this.sb.add(geo.box(), mx, my, mz, this.wireW, this.wireW, len + 0.02, C.wire, ry, rx);
+      this.sb.on('plain').add(geo.box(), mx, my, mz, this.wireW, this.wireW, len + 0.02, C.wire, ry, rx);
       if (spark) {
         const zid = spark((i + 0.5) / n);
         if (zid) (this.wireSparks[zid] ??= new Builder()).add(geo.box(), mx, my, mz, 0.11, 0.11, len + 0.02, 0xffffff, ry, rx);
@@ -1271,32 +1616,34 @@ export class World {
   }
 
   _finalize(mobile) {
-    const staticMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0 });
-    this.staticMat = staticMat;
-    const mesh = new THREE.Mesh(this.sb.build(), staticMat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    this.root.add(mesh);
+    this.staticMat = surfaceMaterial();
+    this.groundMat = surfaceMaterial({ ground: true });
+    // 마을을 32m 칸으로 나눠, 화면·그림자에 걸리는 칸만 그린다
+    for (const g of this.sb.buildChunks(PITCH)) {
+      const mesh = new THREE.Mesh(g, this.staticMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.root.add(mirrored(mesh));
+    }
+    for (const g of this.gb.buildChunks(PITCH)) {
+      const mesh = new THREE.Mesh(g, this.groundMat);
+      mesh.receiveShadow = true;
+      this.root.add(mesh);
+    }
     this.sb = null;
+    this.gb = null;
+    bakeGroundShade(this.colliders);
 
     for (const z of Object.values(this.zones)) {
       if (z.win.count === 0) continue;
-      const mat = new THREE.MeshStandardMaterial({
-        color: C.glass, vertexColors: true, flatShading: true, roughness: 0.3, metalness: 0.1,
-        emissive: WARM, emissiveIntensity: 0,
-      });
-      mat.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;',
-        );
-      };
+      const mat = windowMaterial(C.glass, WARM);
+      const from = this.breakerOf(z.id) ?? { x: 0, z: 0 };
+      mat.userData.wave.value.set(from.x, from.z, 1e4);
       z.mat = mat;
       const wm = new THREE.Mesh(z.win.build(), mat);
       wm.receiveShadow = true;
       wm.frustumCulled = false;
-      this.root.add(wm);
+      this.root.add(mirrored(wm));
       z.win = null;
     }
 
@@ -1322,7 +1669,7 @@ export class World {
       const mesh = new THREE.Mesh(g, mat);
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
-      this.root.add(mesh);
+      this.root.add(mirrored(mesh));
       this.zones[zid].signMat = mat;
     }
     this.signQuads = null;
@@ -1347,28 +1694,31 @@ export class World {
     }
     this.wireSparks = null;
 
-    // 가로등 머리와 바닥 빛 웅덩이 (인스턴싱)
+    // 가로등 머리(불빛 판)와 빛기둥(인스턴싱), 그리고 바닥에 퍼지는 빛(빛판)
     const n = this.lamps.length;
-    this.heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.1, 0.36), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
-    const poolMat = new THREE.MeshBasicMaterial({ map: makePoolTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
-    const poolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.pools = new THREE.InstancedMesh(poolGeo, poolMat, n + 1); // 마지막 칸은 트럭 작업등
-    this.pools.renderOrder = 2;
-    const size = LAMP_RADIUS * 2.3;
+    for (const L of this.lamps) {
+      const o = this.breakerOf(L.zone) ?? L;
+      L.far = Math.hypot(L.x - o.x, L.z - o.z);
+    }
+    this.heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.05, 0.64), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
+    this.shafts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 2.5, 3.7, 20, 1, true), shaftMaterial(), n);
+    this.shafts.renderOrder = 3;
     for (let i = 0; i < n; i++) {
       const L = this.lamps[i];
-      _mat4.makeTranslation(L.x, L.y, L.z);
+      _mat4.makeRotationY(L.a).setPosition(L.x, L.y + 0.02, L.z);
       this.heads.setMatrixAt(i, _mat4);
       this.heads.setColorAt(i, _col.setRGB(0, 0, 0));
-      _mat4.makeScale(size, 1, size).setPosition(L.x, 0.2, L.z);
-      this.pools.setMatrixAt(i, _mat4);
-      this.pools.setColorAt(i, _col.setRGB(0, 0, 0));
+      _mat4.makeTranslation(L.x, L.y - 1.85, L.z);
+      this.shafts.setMatrixAt(i, _mat4);
+      this.shafts.setColorAt(i, _col.setRGB(0, 0, 0));
     }
-    this.pools.setMatrixAt(n, _mat4.makeScale(0, 1, 0));
-    this.pools.setColorAt(n, _col.setRGB(0, 0, 0));
     this.heads.frustumCulled = false;
-    this.pools.frustumCulled = false;
-    this.root.add(this.heads, this.pools);
+    this.shafts.frustumCulled = false;
+    this.root.add(mirrored(this.heads), this.shafts);
+    this.field = new LightField(n + this.signs.length + this.spills.length + 48);
+    this.glows = []; // 그 프레임에만 있는 빛(주인공 손전등·깨지는 빛 따위). 매 프레임 비운다: { x, z, r, color, k }
+    this.rain = 0;
+    this.wet = 0;
 
     // 배전함 상태등과 신호 기둥
     const lightGeo = new THREE.SphereGeometry(0.11, 8, 6);
@@ -1440,10 +1790,10 @@ export class World {
     for (let i = 0; i < count; i++) {
       const pl = new THREE.PointLight(0xffffff, 0, 12, 1.6);
       this.pool.push(pl);
-      this.root.add(pl);
+      this.root.add(mirrored(pl)); // 빛도 거울 카메라의 레이어에 들어야 비친 모습이 같은 밝기로 나온다
     }
     this.cands = [
-      ...this.lamps.map((L) => ({ kind: 0, ref: L, x: L.x, y: L.y - 0.2, z: L.z, color: WARM, i: 0, d: 0 })),
+      ...this.lamps.map((L) => ({ kind: 0, ref: L, x: L.x, y: L.y - 0.2, z: L.z, color: SODIUM, i: 0, d: 0 })),
       ...this.signs.map((S) => ({ kind: 1, ref: S, x: S.x, y: S.y, z: S.z, color: S.color, i: 0, d: 0 })),
       { kind: 2, ref: this.truckLamp, x: 0, y: 5.2, z: 0, color: new THREE.Color(1.0, 0.86, 0.66), i: 0, d: 0 },
     ];
@@ -1800,14 +2150,17 @@ export class World {
       if (lit && z.load > 0.5 && hash(Math.floor(t * 14) + z.seed * 3.1) < (z.load - 0.5) * 1.1) flick *= 0.3;
       if (z.dip > DIP_DARK && hash(Math.floor(t * 18) + z.seed * 5.3) > 0.5) flick *= 0.2; // 출렁임 직전의 깜박임
       z.glow = z.level * flick;
-      if (z.mat) z.mat.emissiveIntensity = 1.25 * night * z.glow;
+      if (z.mat) {
+        z.mat.emissiveIntensity = 1.25 * night * z.glow;
+        z.mat.userData.wave.value.z = z.pulse >= 0 ? z.pulse * WAVE : 1e4;
+      }
       if (z.signMat) z.signMat.emissiveIntensity = 0.06 + 1.5 * night * z.glow;
       if (z.spark) {
         const on = z.pulse >= 0 && z.pulse < 3.2;
         z.spark.mesh.visible = on;
         if (on) {
           z.pulse += dt;
-          z.spark.mat.uniforms.uT.value = z.pulse * 26;
+          z.spark.mat.uniforms.uT.value = z.pulse * WAVE;
           z.spark.mat.uniforms.uA.value = Math.min(1, z.pulse * 4) * Math.min(1, (3.2 - z.pulse) * 1.5);
         } else if (z.pulse >= 3.2) {
           z.pulse = -1;
@@ -1819,28 +2172,28 @@ export class World {
     T.level = T.on ? Math.min(1, T.level + dt / 0.35) : Math.max(0, T.level - dt / 0.35);
     const tg = T.level * night * (T.load > 0.5 && hash(Math.floor(t * 14) + 91) < (T.load - 0.5) * 1.1 ? 0.3 : 1);
     T.glow = tg;
-    const tn = this.lamps.length;
-    const ts = T.level > 0 ? T.r * 2.3 : 0;
-    // 웅덩이 행렬은 트럭 작업등 칸만 움직인다. 바뀐 때만 그 한 칸만 올린다(#21).
-    const pk = this._poolKey ??= { s: -1, x: 0, z: 0 };
-    if (ts !== pk.s || (ts > 0 && (T.x !== pk.x || T.z !== pk.z))) {
-      Object.assign(pk, { s: ts, x: T.x, z: T.z });
-      this.pools.setMatrixAt(tn, _mat4.makeScale(ts, 1, ts).setPosition(T.x, 0.2, T.z));
-      const im = this.pools.instanceMatrix;
-      im.clearUpdateRanges();
-      im.addUpdateRange(tn * 16, 16);
-      im.needsUpdate = true;
-    }
-    this.pools.setColorAt(tn, _col.setRGB(1.0, 0.82, 0.6).multiplyScalar(tg * 0.42));
+    // 빛판: 화면에 걸리는 빛만 모은다
+    const F = this.field;
+    F.begin(focus.x, focus.z);
+    F.put(T.x, T.z, T.r, TRUCK_LIGHT, tg * 1.5, 1);
 
     for (let i = 0; i < this.lamps.length; i++) {
-      const g = this.zones[this.lamps[i].zone].glow * night;
+      const L = this.lamps[i];
+      const zn = this.zones[L.zone];
+      let g = zn.glow * night;
+      // 불이 들어오는 순간: 배전함에서 가까운 등부터 차례로, 켜질 때 한 번 세게 튄다
+      if (zn.pulse >= 0 && g > 0) {
+        const s = zn.pulse - L.far / WAVE;
+        g = s < 0 ? 0 : g * (1 + 1.6 * Math.exp(-s * 5));
+      }
       const base = 0.45 * (1 - night) + 0.04;
       this.heads.setColorAt(i, _col.setRGB(base + g * 7.0, base + g * 5.4, base * 0.95 + g * 3.2));
-      this.pools.setColorAt(i, _col.setRGB(1.0, 0.76, 0.46).multiplyScalar(g * 0.42));
+      this.shafts.setColorAt(i, _col.copy(SODIUM).multiplyScalar(g * (0.8 + 0.5 * this.rain)));
+      F.put(this.lamps[i].x, this.lamps[i].z, LAMP_RADIUS, SODIUM, g * 2.9, 1);
     }
     this.heads.instanceColor.needsUpdate = true;
-    this.pools.instanceColor.needsUpdate = true;
+    this.shafts.instanceColor.needsUpdate = true;
+    for (const p of this.spills) F.put(p.x, p.z, p.r, SPILL, this.zones[p.zone].glow * night * p.k * 1.7);
 
     for (const s of this.signs) {
       let k = s.fire ? 1 : this.zones[s.zone].glow;
@@ -1853,6 +2206,7 @@ export class World {
       }
       s.level = k * (0.3 + 0.7 * night);
       s.mat.color.copy(s.color).multiplyScalar(0.22 + s.level * (s.fire ? 4.5 : 3.6));
+      F.put(s.x, s.z, s.fire ? 6.5 : 3.2 + s.power * 0.14, s.color, s.level * (s.fire ? 2.6 : 0.5 + s.power * 0.06));
     }
 
     const blink = Math.sin(t * 5) > 0 ? 1 : 0.15;
@@ -1872,6 +2226,16 @@ export class World {
     this.glintMat.uniforms.uPx.value = pxPerUnit;
     this.glintMat.uniforms.uNight.value = night;
 
+    for (const g of this.glows) F.put(g.x, g.z, g.r, g.color, g.k);
+    this.glows.length = 0;
+
+    // 비가 오면 곧 젖고, 그친 뒤에는 1분 남짓에 걸쳐 마른다. 밤이슬로 길은 늘 조금 젖어 있다.
+    const target = Math.max(this.rain, 0.42 * night);
+    this.wet += (target - this.wet) * (1 - Math.exp(-dt / (target > this.wet ? 5 : 40)));
+    shared.uWet.value = this.wet;
+    shared.uRain.value = this.rain;
+    shared.uTime.value = t;
+
     this._updateLights(focus, night);
   }
 
@@ -1884,7 +2248,7 @@ export class World {
           c.x = c.ref.x;
           c.z = c.ref.z;
         }
-        const g = c.kind === 0 ? this.zones[c.ref.zone].glow * night * 40 : c.kind === 2 ? c.ref.glow * 18 : c.ref.level * c.ref.power;
+        const g = c.kind === 0 ? this.zones[c.ref.zone].glow * night * 16 : c.kind === 2 ? c.ref.glow * 18 : c.ref.level * c.ref.power;
         if (g < 0.05) continue;
         c.i = g;
         c.d = (c.x - focus.x) ** 2 + (c.z - focus.z) ** 2;
@@ -1906,6 +2270,24 @@ export class World {
   }
 
   setWetness(w) {
-    this.staticMat.roughness = 0.92 - 0.42 * w;
+    this.rain = w;
   }
+}
+
+const SPILL = new THREE.Color(1.0, 0.58, 0.26);
+const WAVE = 26; // 점등이 배전함에서 퍼져 나가는 빠르기(m/s)
+const TRUCK_LIGHT = new THREE.Color(1.0, 0.8, 0.55);
+
+// 가로등 빛기둥: 위가 진하고 아래로 옅어지며, 옆으로 갈수록 사라진다.
+function shaftMaterial() {
+  return new THREE.ShaderMaterial({
+    vertexShader: `varying float vH; varying float vE; varying vec3 vC;
+      void main(){ vH = uv.y; vC = instanceColor;
+        vec3 n = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
+        vE = abs(n.z);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying float vH; varying float vE; varying vec3 vC;
+      void main(){ float a = pow(max(vE, 0.0), 2.2) * (0.12 + 0.88 * vH * vH) * smoothstep(0.0, 0.25, vH); gl_FragColor = vec4(vC * a, 1.0); }`,
+    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+  });
 }

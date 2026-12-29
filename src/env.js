@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { tr } from './i18n.js';
+import { shared } from './surface.js';
 
 // 게임 속 1시간 = HOUR_SECONDS 초. 낮(6~18.5시) 약 94초, 밤 약 86초.
 export const HOUR_SECONDS = 7.5;
@@ -8,16 +9,16 @@ const col = (h) => new THREE.Color(h);
 
 // 시간대별 조명/그레이딩 키프레임. 아침의 옅은 민트, 오후의 주황, 비 오는 밤의 청록.
 const KEYS = [
-  { h: 0.0, sun: '#86a6cc', sunI: 0.55, sky: '#34525c', gnd: '#121b1d', hemiI: 0.95, exp: 1.0, tint: '#a9c9c8', lift: '#081312', sat: 0.72, bloom: 0.95, thr: 0.75 },
-  { h: 4.8, sun: '#86a6cc', sunI: 0.55, sky: '#34525c', gnd: '#121b1d', hemiI: 0.95, exp: 1.0, tint: '#a9c9c8', lift: '#081312', sat: 0.72, bloom: 0.95, thr: 0.75 },
+  { h: 0.0, sun: '#8fb4d6', sunI: 1.0, sky: '#3f6a78', gnd: '#1b2c30', hemiI: 1.25, exp: 1.12, tint: '#dfeceb', lift: '#050f12', sat: 1.02, bloom: 0.8, thr: 0.95 },
+  { h: 4.8, sun: '#8fb4d6', sunI: 1.0, sky: '#3f6a78', gnd: '#1b2c30', hemiI: 1.25, exp: 1.12, tint: '#dfeceb', lift: '#050f12', sat: 1.02, bloom: 0.8, thr: 0.95 },
   { h: 6.1, sun: '#ffb38c', sunI: 1.3, sky: '#aebfc8', gnd: '#4f5150', hemiI: 0.95, exp: 1.0, tint: '#ffe4dc', lift: '#161114', sat: 0.82, bloom: 0.55, thr: 1.1 },
-  { h: 8.2, sun: '#fff1dc', sunI: 2.7, sky: '#d0e6de', gnd: '#7f917c', hemiI: 1.3, exp: 1.0, tint: '#eef8f1', lift: '#1c2521', sat: 0.7, bloom: 0.35, thr: 1.5 },
-  { h: 12.5, sun: '#fff7ea', sunI: 3.1, sky: '#d6e3e4', gnd: '#8f8e78', hemiI: 1.2, exp: 1.0, tint: '#fffaf2', lift: '#171716', sat: 0.88, bloom: 0.3, thr: 1.6 },
-  { h: 15.8, sun: '#ffc78c', sunI: 3.1, sky: '#e3c09a', gnd: '#7d5c40', hemiI: 1.1, exp: 1.0, tint: '#ffe6cc', lift: '#1f150d', sat: 0.95, bloom: 0.4, thr: 1.4 },
-  { h: 17.4, sun: '#ffab6e', sunI: 2.5, sky: '#cfa08e', gnd: '#62483a', hemiI: 0.95, exp: 1.0, tint: '#ffe0c8', lift: '#1e130f', sat: 0.92, bloom: 0.5, thr: 1.2 },
-  { h: 18.6, sun: '#d08378', sunI: 0.6, sky: '#5a5a74', gnd: '#221e27', hemiI: 0.8, exp: 1.0, tint: '#d2c2dd', lift: '#0d0b14', sat: 0.82, bloom: 0.8, thr: 0.9 },
-  { h: 19.7, sun: '#86a6cc', sunI: 0.55, sky: '#34525c', gnd: '#121b1d', hemiI: 0.95, exp: 1.0, tint: '#a9c9c8', lift: '#081312', sat: 0.72, bloom: 0.95, thr: 0.75 },
-  { h: 24.0, sun: '#86a6cc', sunI: 0.55, sky: '#34525c', gnd: '#121b1d', hemiI: 0.95, exp: 1.0, tint: '#a9c9c8', lift: '#081312', sat: 0.72, bloom: 0.95, thr: 0.75 },
+  { h: 8.2, sun: '#fff1dc', sunI: 2.9, sky: '#d0e6de', gnd: '#7f917c', hemiI: 1.3, exp: 1.0, tint: '#eef8f1', lift: '#0d1614', sat: 0.92, bloom: 0.35, thr: 1.5 },
+  { h: 12.5, sun: '#fff7ea', sunI: 3.1, sky: '#d6e3e4', gnd: '#8f8e78', hemiI: 1.2, exp: 1.0, tint: '#fffaf2', lift: '#0d0e0d', sat: 1.0, bloom: 0.3, thr: 1.6 },
+  { h: 15.8, sun: '#ffd3a0', sunI: 3.1, sky: '#cdc9ba', gnd: '#7d6a50', hemiI: 1.1, exp: 1.0, tint: '#fff0de', lift: '#120c07', sat: 1.04, bloom: 0.4, thr: 1.4 },
+  { h: 17.4, sun: '#ffbe86', sunI: 3.2, sky: '#c4b4bc', gnd: '#6b5a54', hemiI: 1.4, exp: 1.06, tint: '#fff0e2', lift: '#130c0a', sat: 1.04, bloom: 0.5, thr: 1.2 },
+  { h: 18.6, sun: '#d99a90', sunI: 1.2, sky: '#6f7ea2', gnd: '#39394a', hemiI: 1.75, exp: 1.1, tint: '#e2dae6', lift: '#0d0b14', sat: 0.95, bloom: 0.75, thr: 0.95 },
+  { h: 19.7, sun: '#8fb4d6', sunI: 1.0, sky: '#3f6a78', gnd: '#1b2c30', hemiI: 1.25, exp: 1.12, tint: '#dfeceb', lift: '#050f12', sat: 1.02, bloom: 0.8, thr: 0.95 },
+  { h: 24.0, sun: '#8fb4d6', sunI: 1.0, sky: '#3f6a78', gnd: '#1b2c30', hemiI: 1.25, exp: 1.12, tint: '#dfeceb', lift: '#050f12', sat: 1.02, bloom: 0.8, thr: 0.95 },
 ].map((k) => ({ ...k, sun: col(k.sun), sky: col(k.sky), gnd: col(k.gnd), tint: col(k.tint), lift: col(k.lift) }));
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -51,7 +52,18 @@ class Rain {
     this.attr = new THREE.BufferAttribute(this.lines, 3);
     this.attr.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.attr);
-    this.mat = new THREE.LineBasicMaterial({ color: 0xcfe2ea, transparent: true, opacity: 0, depthWrite: false });
+    // 빗줄기는 불빛 속을 지날 때 그 빛에 물든다(빛판을 읽는다)
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uField: shared.uField, uFieldRect: shared.uFieldRect, uOpacity: { value: 0 } },
+      vertexShader: `uniform sampler2D uField; uniform vec3 uFieldRect; varying vec3 vC;
+        void main(){
+          vec2 q = (position.xz - uFieldRect.xy) / uFieldRect.z;
+          vec3 f = textureLod(uField, q * 0.5 + 0.5, 0.0).rgb * smoothstep(4.6, 2.0, position.y) * step(max(abs(q.x), abs(q.y)), 0.98);
+          vC = vec3(0.42, 0.56, 0.62) + f * 1.1;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: 'uniform float uOpacity; varying vec3 vC; void main(){ gl_FragColor = vec4(vC, uOpacity); }',
+      transparent: true, depthWrite: false,
+    });
     this.mesh = new THREE.LineSegments(g, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
@@ -137,7 +149,7 @@ class Rain {
     }
     this.mesh.geometry.setDrawRange(0, count * 2);
     this.attr.needsUpdate = true;
-    this.mat.opacity = 0.34 * level;
+    this.mat.uniforms.uOpacity.value = 0.36 * level;
 
     for (let j = 0; j < this.sage.length; j++) if (this.sage[j] < 1) this.sage[j] = Math.min(1, this.sage[j] + dt * 2.6);
     this.spAttr.needsUpdate = true;

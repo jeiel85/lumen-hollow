@@ -1,8 +1,8 @@
 # 그림 만들기 자료 (`art/`)
 
-`art/`의 그림(처음 화면 키 아트·로고·메뉴 패널·누름단추·아이콘·컷신)은 코덱스 CLI의 이미지 생성으로 원본을 뽑고
+`art/`의 그림(처음 화면 키 아트·로고·메뉴 패널·아이콘·컷신·재질)은 코덱스 CLI의 이미지 생성으로 원본을 뽑고
 아래 스크립트로 다듬었다. 그림을 고치거나 더할 때 같은 화풍·치수를 맞추도록 그때 쓴 프롬프트와 가공 스크립트를 둔다(#45).
-게임에는 들어가지 않는다(배포 단계·앱 빌드가 복사하지 않는다). 생성 원본(PNG)은 크기 때문에 두지 않는다.
+게임에는 들어가지 않는다(배포 단계·앱 빌드가 복사하지 않는다). 생성 원본(PNG)은 크기 때문에 두지 않는다(재질 원본만 `src/`에 webp로 둔다).
 
 ## 그림을 바꿀 때의 규칙
 
@@ -28,9 +28,10 @@
    - 컷신·키 아트(불투명): `python -X utf8 proc.py photo raw/<이름>.png <출력>.webp` (품질 80, 크기 그대로)
    - 로고·아이콘(검은 바탕에 빛나는 그림 → 투명): 알파 = 가장 밝은 채널(8 이하 잡음은 0), 색 = 원색/알파.
      `proc.py logo|glow`
-   - 메뉴 자산 한꺼번에: `python -X utf8 menu.py` — 키 아트, 로고(가로 1240·두 줄 840), 배전함 패널(640px 9조각, 테두리 띠 40px),
-     누름단추(높이 96px, 바깥 검정만 귀퉁이 채우기로 지움), 아이콘(4×2 칸 → 96px), 로고 전구 위치(`style.css` `.logo-glow`의 퍼센트)
+   - 메뉴 자산 한꺼번에: `python -X utf8 menu.py` — 키 아트, 로고(가로 1240·두 줄 840), 배전함 패널(640px 9조각, 테두리 띠 40px), 아이콘(4×2 칸 → 96px), 로고 전구 위치(`style.css` `.logo-glow`의 퍼센트)
    - 영어 로고: `python -X utf8 logo-en.py <생성 폴더> <저장소>` — 한국어 로고의 내용 상자 크기·자리에 맞춰 넣는다.
+   - 재질(마을·이야기 무대의 결): `python -X utf8 surfaces.py` — `src/*.webp` 11장과 만들어 내는 바탕결 한 칸을 `art/surfaces.webp`
+     한 장(4×3칸)으로 굽는다. 칸 순서는 `src/geometry.js`의 `SURFACES`와 같아야 한다. 미술 기준은 `art/STYLE.md`.
 3. **확인**: 게임에서 처음 화면·메뉴(가로·세로·휴대폰 가로)와 컷신을 찍어 본다. 인물은 장면마다 얼굴이 달라지므로
    손·뒷모습·실루엣 위주로 연출한다.
 
@@ -43,7 +44,7 @@
 | `key-wide-a`·`key-tall-a` → `key-wide-b`·`key-tall-b` | `title-wide`·`title-tall` | 게임 화면 스크린샷 → `-a` 결과(인물을 어른 비율로 고친 편집) |
 | `logo-a`, `logo-stack` | `logo-wide`, `logo-stack` | 없음, 가로 로고 |
 | `logo-wide-en`, `logo-stack-en` | `logo-wide-en`, `logo-stack-en` | 한국어 로고(편집) |
-| `panel-a`, `button-a`, `icons-a` | `panel`, `btn-lit`·`btn-dark`, `icon-*` | 없음 |
+| `panel-a`, `icons-a` | `panel`, `icon-*` | 없음 |
 | `story-*`(13장) | `art/story/<이름>` | 키 아트(화풍 맞추기). `story-key-photo-b`는 `story-key-photo` 결과의 짐표 숫자만 17로 고친 편집 |
 | `story-watch-hands`·`story-stretchers-levee`·`story-reports-memo` | 2~4장 보강(#58) 때 더한 셋 | 비슷한 기존 컷신을 PNG로 바꿔 붙였다(당시 폴더에 `landing-hands`·`count-shoes`·`broadcast-morning` 참고본) |
 

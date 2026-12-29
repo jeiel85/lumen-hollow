@@ -88,7 +88,7 @@ const FINAL = `${TILT_COMMON}
     float edge = smoothstep(0.25, 0.75, length(q));
     c = mix(c, vec3(0.55, 0.05, 0.05), uHurt * edge * 0.75);
     c = toSRGB(c);
-    c += (hash(vUv * uRes + fract(uTime) * 61.0) - 0.5) * 0.025;
+    c += (hash(vUv * uRes + fract(uTime) * 61.0) - 0.5) * 0.012;
     gl_FragColor = vec4(c, 1.0);
   }`;
 

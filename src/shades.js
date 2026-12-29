@@ -26,54 +26,95 @@ export function glowTexture() {
   return t;
 }
 
+const ZERO = new THREE.Vector2();
+
+// 그늘이의 몸: 빛을 거의 받지 않는 검은 연기. 자락은 움직이는 반대쪽으로 끌리고 결이 뜯겨 나간다.
+// 빛에 타면 뜯긴 가장자리가 숯불처럼 주황으로 달아오르고(uBurn), 흩어질 때는 위로 갈라져 사라진다(uDie).
+function smokeMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 }, uFade: { value: 0 }, uBurn: { value: 0 }, uDie: { value: 0 },
+      uMove: { value: new THREE.Vector2() }, uTint: { value: new THREE.Color(0.55, 0.85, 1.0) },
+    },
+    vertexShader: `uniform float uTime; uniform float uDie; uniform vec2 uMove; varying vec3 vP; varying vec3 vN;
+      void main(){
+        vec3 p = position; vP = p;
+        float low = clamp((1.5 - p.y) / 1.5, 0.0, 1.0);
+        float a = atan(p.x, p.z);
+        float w = sin(a * 5.0 + uTime * 2.1 + p.y * 3.0) * 0.5 + sin(a * 3.0 - uTime * 1.5 + p.y * 5.0) * 0.5;
+        p.xz *= 1.0 + w * 0.13 * low + uDie * 0.7;
+        p.xz -= uMove * 0.11 * low * low;
+        p.x += sin(uTime * 1.3 + p.y * 2.0) * 0.05;
+        p.y += uDie * (0.5 + 0.5 * w) * 0.9;
+        vN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: `uniform float uTime; uniform float uFade; uniform float uBurn; uniform float uDie; uniform vec3 uTint; varying vec3 vP; varying vec3 vN;
+      float h31(vec3 p){ p = fract(p * vec3(0.1031, 0.11369, 0.13787)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+      float n3(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      void main(){
+        vec3 q = vP * vec3(6.0, 3.4, 6.0) + vec3(40.0, 40.0 - uTime * 0.9, 40.0);
+        float n = n3(q) * 0.65 + n3(q * 2.3) * 0.35;
+        // 아래로 갈수록, 타들어 갈수록 많이 뜯긴다
+        float cut = smoothstep(0.75, -0.05, vP.y) * 0.62 + uBurn * 0.3 + uDie * 0.75;
+        float keep = n - cut + 0.12;
+        if (keep < 0.0) discard;
+        float rim = pow(1.0 - abs(vN.z), 2.0);
+        vec3 c = vec3(0.006, 0.010, 0.013) + uTint * rim * 0.05;
+        float ember = smoothstep(0.13, 0.0, keep) * smoothstep(0.03, 0.4, uBurn);
+        c += mix(vec3(1.0, 0.32, 0.05), vec3(1.0, 0.72, 0.3), smoothstep(0.05, 0.0, keep)) * ember * 5.0;
+        float a = min(1.0, 0.95 * uFade * smoothstep(0.0, 0.1, keep + 0.04) + ember * uFade);
+        gl_FragColor = vec4(c, a); }`,
+    transparent: true, depthWrite: true, side: THREE.DoubleSide,
+  });
+}
+
 export class Shades {
   constructor(scene) {
     this.list = [];
-    const bodyGeo = new THREE.CylinderGeometry(0.16, 0.42, 1.5, 7, 2);
-    const pos = bodyGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      if (y < -0.7) pos.setXYZ(i, pos.getX(i) * (1 + Math.sin(i * 1.7) * 0.25), y, pos.getZ(i) * (1 + Math.cos(i * 2.3) * 0.25));
-    }
-    bodyGeo.computeVertexNormals();
-    const headGeo = new THREE.SphereGeometry(0.3, 8, 6);
-    const armGeo = new THREE.BoxGeometry(0.09, 0.95, 0.09);
-    const eyeGeo = new THREE.SphereGeometry(0.075, 6, 4);
+    // 연기로 된 옷자락 한 벌: 뾰족한 머리에서 어깨를 지나 바닥에서 찢어져 흩날린다
+    const bodyGeo = new THREE.LatheGeometry([
+      [0, 2.1], [0.1, 2.05], [0.2, 1.94], [0.27, 1.78], [0.27, 1.62], [0.2, 1.47], [0.24, 1.38], [0.36, 1.28], [0.37, 1.05], [0.36, 0.8], [0.42, 0.55], [0.52, 0.3], [0.62, 0.08], [0.66, -0.04],
+    ].map(([r, y]) => new THREE.Vector2(r, y)), 26);
+    const armGeo = new THREE.CylinderGeometry(0.02, 0.085, 0.95, 9, 6).rotateX(Math.PI).translate(0, 0, 0);
+    const eyeGeo = new THREE.SphereGeometry(0.062, 12, 8).scale(1.15, 0.72, 0.5);
     const glowTex = glowTexture();
     for (let i = 0; i < MAX; i++) {
       const g = new THREE.Group();
-      const mat = new THREE.MeshBasicMaterial({ color: 0x06080a, transparent: true, opacity: 0, depthWrite: false });
+      const mat = smokeMaterial();
       const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5.0, 6.5, 7.0), transparent: true, opacity: 0 });
       const body = new THREE.Mesh(bodyGeo, mat);
-      body.position.y = 0.85;
-      const head = new THREE.Mesh(headGeo, mat);
-      head.position.set(0, 1.72, 0.04);
-      head.scale.set(1, 1.15, 1);
+      body.renderOrder = 4;
       const arms = [];
       for (const s of [-1, 1]) {
         const arm = new THREE.Mesh(armGeo, mat);
-        arm.position.set(s * 0.36, 1.05, 0.05);
-        arm.rotation.z = s * 0.18;
+        arm.position.set(s * 0.4, 1.0, 0.08);
+        arm.rotation.z = s * 0.2;
+        arm.renderOrder = 4;
         arms.push(arm);
         g.add(arm);
       }
       for (const s of [-1, 1]) {
         const eye = new THREE.Mesh(eyeGeo, eyeMat);
-        eye.position.set(s * 0.11, 1.76, 0.29);
+        eye.position.set(s * 0.105, 1.72, 0.27);
+        eye.rotation.z = s * 0.22;
+        eye.renderOrder = 5;
         g.add(eye);
       }
       // 어둠 속에서도 위치를 알 수 있게 눈 주위에 옅은 빛
       const glowMat = new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(0.55, 0.85, 1.0), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 });
       const glow = new THREE.Sprite(glowMat);
-      glow.position.set(0, 1.76, 0.3);
-      glow.scale.set(0.9, 0.9, 1);
+      glow.position.set(0, 1.72, 0.32);
+      glow.scale.set(1.15, 0.8, 1);
+      glow.renderOrder = 5;
       g.add(glow);
-      body.castShadow = head.castShadow = true;
-      g.add(body, head);
+      body.castShadow = true;
+      g.add(body);
       g.visible = false;
       scene.add(g);
       this.list.push({
-        g, mat, eyeMat, glowMat, arms, body, head, active: false, state: 'idle', x: 0, z: 0, vx: 0, vz: 0, fade: 0, burn: 0, cool: 0,
+        g, mat, eyeMat, glowMat, arms, body, active: false, state: 'idle', x: 0, z: 0, vx: 0, vz: 0, fade: 0, burn: 0, cool: 0,
         seed: Math.random() * 100, tag: null, tough: 1, path: null, kind: 'shade', size: 1, seek: null, seekAt: 0,
       });
     }
@@ -120,6 +161,7 @@ export class Shades {
     s.seekAt = -Infinity;
     s.eyeMat.color.setRGB(...k.look.eye);
     s.glowMat.color.setRGB(...k.look.glow);
+    s.mat.uniforms.uTint.value.setRGB(...k.look.glow);
   }
 
   count(kind) {
@@ -305,7 +347,7 @@ export class Shades {
         }
         const rx = ux - uz * wob;
         const rz = uz + ux * wob;
-        const rl = Math.hypot(rx, rz);
+        const rl = Math.hypot(rx, rz) || 1; // 머무는 그림자(hold)가 마지막 점에 꼭 겹치면 0이 된다
         ux = rx / rl;
         uz = rz / rl;
         const speed = s.cool > 0 ? -1.2 : lunge;
@@ -391,7 +433,12 @@ export class Shades {
       s.g.rotation.y = Math.atan2(dx, dz);
       const burnt = s.burn / s.tough;
       const jitter = burnt > 0.05 ? 1 - burnt * 0.5 * (0.5 + 0.5 * Math.sin(t * 40 + s.seed)) : 1;
-      s.mat.opacity = 0.88 * s.fade * jitter;
+      const u = s.mat.uniforms;
+      u.uFade.value = s.fade * jitter;
+      u.uBurn.value = s.state === 'die' ? 1 : Math.min(1, burnt);
+      u.uDie.value = s.state === 'die' ? 1 - s.fade : 0;
+      u.uTime.value = t + s.seed;
+      u.uMove.value.set(s.vx, s.vz).rotateAround(ZERO, Math.atan2(dx, dz));
       s.eyeMat.opacity = s.fade;
       s.glowMat.opacity = s.fade * (0.55 + 0.25 * Math.sin(t * 3 + s.seed)) * (1 - Math.min(1, burnt));
       const squash = s.state === 'die' ? 0.4 + 0.6 * s.fade : 1;
@@ -399,7 +446,6 @@ export class Shades {
       for (let i = 0; i < 2; i++) s.arms[i].rotation.x = Math.sin(t * 3 + s.seed + i * 1.6) * 0.25 - (d < 4 ? 0.9 : 0.2);
       const sh = s.fade > 0.6 && s.state !== 'die';
       s.body.castShadow = sh;
-      s.head.castShadow = sh;
     }
     return events;
   }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Builder, Frame, geo, tint } from './geometry.js';
+import { Builder, DRESS, Frame, geo, tint } from './geometry.js';
+import { waterMaterial } from './surface.js';
 import { makeBeaconMaterial } from './world.js';
 import { SLOT_COUNT, blockedSlots, slotPos } from './slots.js';
 import { Rng } from './rng.js';
@@ -90,7 +91,7 @@ export class Story {
     this.lit = false;
     this.lightLevel = 0;
 
-    const b = new Builder();
+    const b = new Builder().dress(DRESS);
     // 1장 기록은 기본 마을에만 둔다(자리가 기본 마을 배치에 맞춰 골라져 있다). 다른 마을(#59)은 1장을 마친 뒤에만 고를 수 있다.
     if (world.village === 0) for (const clue of CLUES) if (chapterOf(clue) === 1) this._place(b, clue);
     this._lake(b);
@@ -264,69 +265,69 @@ export class Story {
       case 'clipboard':
         if (clue.id === 'order') {
           // 전력소 공구함 위에 기대 둔 지시서
-          f.add(b, geo.box(), 0, y0 + 0.24, 0, 0.95, 0.48, 0.5, 0xd27a2c);
-          f.add(b, geo.box(), 0, y0 + 0.5, 0, 0.98, 0.06, 0.53, 0x9c5520);
-          f.add(b, geo.box(), 0, y0 + 0.56, 0, 0.3, 0.06, 0.08, 0x3a3532);
-          f.add(b, geo.box(), 0.15, y0 + 0.75, 0.3, 0.4, 0.52, 0.03, 0x8a6a48, 0, -0.35);
-          f.add(b, geo.box(), 0.15, y0 + 0.76, 0.32, 0.32, 0.42, 0.01, 0xf2ecdc, 0, -0.35);
+          f.bev(b, 0, y0 + 0.24, 0, 0.95, 0.48, 0.5, 0xd27a2c);
+          f.bev(b, 0, y0 + 0.5, 0, 0.98, 0.06, 0.53, 0x9c5520);
+          f.bev(b, 0, y0 + 0.56, 0, 0.3, 0.06, 0.08, 0x3a3532);
+          f.bev(b, 0.15, y0 + 0.75, 0.3, 0.4, 0.52, 0.03, 0x8a6a48, 0, -0.35);
+          f.bev(b, 0.15, y0 + 0.76, 0.32, 0.32, 0.42, 0.01, 0xf2ecdc, 0, -0.35);
           this.world.colliders.push(f.aabb(0, 0, 0.95, 0.5, 0.05));
           top = y0 + 1.2;
         } else {
           // 기둥에 꽂아 둔 판
           const post = clue.id === 'chart' ? 0x4f8a6e : 0x6b5a48;
-          f.add(b, geo.box(), 0, y0 + 0.62, 0, 0.1, 1.24, 0.1, post);
-          f.add(b, geo.box(), 0, y0 + 1.22, 0.06, 0.5, 0.64, 0.04, 0x8a6a48, 0, -0.18);
-          f.add(b, geo.box(), 0, y0 + 1.2, 0.09, 0.4, 0.5, 0.01, 0xf2ecdc, 0, -0.18);
-          f.add(b, geo.box(), 0, y0 + 1.5, 0.05, 0.18, 0.06, 0.05, 0xb8b2a4, 0, -0.18);
+          f.bev(b, 0, y0 + 0.62, 0, 0.1, 1.24, 0.1, post);
+          f.bev(b, 0, y0 + 1.22, 0.06, 0.5, 0.64, 0.04, 0x8a6a48, 0, -0.18);
+          f.bev(b, 0, y0 + 1.2, 0.09, 0.4, 0.5, 0.01, 0xf2ecdc, 0, -0.18);
+          f.bev(b, 0, y0 + 1.5, 0.05, 0.18, 0.06, 0.05, 0xb8b2a4, 0, -0.18);
           this.world.colliders.push({ t: 1, x: p.x, z: p.z, r: 0.18 });
           top = y0 + 1.7;
         }
         break;
       case 'poster':
-        for (const s of [-0.8, 0.8]) f.add(b, geo.box(), s, y0 + 0.85, 0, 0.1, 1.7, 0.1, 0x5d4a3a);
-        f.add(b, geo.box(), 0, y0 + 1.3, 0, 1.8, 1.0, 0.07, 0x9a7650);
-        f.add(b, geo.box(), 0, y0 + 1.86, 0, 1.95, 0.08, 0.2, 0x5d4a3a);
-        f.add(b, geo.box(), -0.2, y0 + 1.3, 0.04, 0.56, 0.78, 0.01, 0xf1e6c8);
-        f.add(b, geo.box(), 0.45, y0 + 1.45, 0.04, 0.32, 0.28, 0.01, 0xe9e4d6, 0, 0, 0.08);
-        f.add(b, geo.box(), 0.55, y0 + 1.1, 0.04, 0.3, 0.3, 0.01, 0xd8e2e4, 0, 0, -0.06);
-        f.add(b, geo.box(), -0.62, y0 + 1.55, 0.04, 0.22, 0.26, 0.01, 0xf0d9b8, 0, 0, 0.1);
+        for (const s of [-0.8, 0.8]) f.bev(b, s, y0 + 0.85, 0, 0.1, 1.7, 0.1, 0x5d4a3a);
+        f.bev(b, 0, y0 + 1.3, 0, 1.8, 1.0, 0.07, 0x9a7650);
+        f.bev(b, 0, y0 + 1.86, 0, 1.95, 0.08, 0.2, 0x5d4a3a);
+        f.bev(b, -0.2, y0 + 1.3, 0.04, 0.56, 0.78, 0.01, 0xf1e6c8);
+        f.bev(b, 0.45, y0 + 1.45, 0.04, 0.32, 0.28, 0.01, 0xe9e4d6, 0, 0, 0.08);
+        f.bev(b, 0.55, y0 + 1.1, 0.04, 0.3, 0.3, 0.01, 0xd8e2e4, 0, 0, -0.06);
+        f.bev(b, -0.62, y0 + 1.55, 0.04, 0.22, 0.26, 0.01, 0xf0d9b8, 0, 0, 0.1);
         this.world.colliders.push(f.aabb(0, 0, 1.9, 0.2, 0.05));
         top = y0 + 2.1;
         break;
       case 'chalk':
         // A자 입간판
         for (const s of [-1, 1]) {
-          f.add(b, geo.box(), 0, y0 + 0.52, s * 0.2, 0.66, 1.0, 0.05, 0x7a5a40, 0, s * 0.22);
-          f.add(b, geo.box(), 0, y0 + 0.55, s * 0.22, 0.54, 0.82, 0.02, 0x2f4a3a, 0, s * 0.22);
+          f.bev(b, 0, y0 + 0.52, s * 0.2, 0.66, 1.0, 0.05, 0x7a5a40, 0, s * 0.22);
+          f.bev(b, 0, y0 + 0.55, s * 0.22, 0.54, 0.82, 0.02, 0x2f4a3a, 0, s * 0.22);
         }
-        f.add(b, geo.box(), 0, y0 + 0.62, 0.235, 0.36, 0.05, 0.01, 0xe8e4d8, 0, 0.22);
-        f.add(b, geo.box(), -0.05, y0 + 0.46, 0.25, 0.28, 0.04, 0.01, 0xe8e4d8, 0, 0.22);
+        f.bev(b, 0, y0 + 0.62, 0.235, 0.36, 0.05, 0.01, 0xe8e4d8, 0, 0.22);
+        f.bev(b, -0.05, y0 + 0.46, 0.25, 0.28, 0.04, 0.01, 0xe8e4d8, 0, 0.22);
         this.world.colliders.push({ t: 1, x: p.x, z: p.z, r: 0.4 });
         top = y0 + 1.4;
         break;
       case 'diary':
         // 길가에 떨어진 노란 책가방과 일기장, 꺼진 손전등
-        f.add(b, geo.box(), 0, y0 + 0.16, 0, 0.46, 0.3, 0.54, 0xe2b23c, 0.4, 0.15);
-        f.add(b, geo.box(), 0.02, y0 + 0.27, 0.2, 0.36, 0.12, 0.2, 0xc99a2c, 0.4, 0.15);
-        f.add(b, geo.box(), 0.5, y0 + 0.03, 0.25, 0.3, 0.03, 0.36, 0xf2ecdc, -0.3);
-        f.add(b, geo.box(), 0.5, y0 + 0.05, 0.25, 0.31, 0.01, 0.37, 0x6f8fb0, -0.3);
+        f.bev(b, 0, y0 + 0.16, 0, 0.46, 0.3, 0.54, 0xe2b23c, 0.4, 0.15);
+        f.bev(b, 0.02, y0 + 0.27, 0.2, 0.36, 0.12, 0.2, 0xc99a2c, 0.4, 0.15);
+        f.bev(b, 0.5, y0 + 0.03, 0.25, 0.3, 0.03, 0.36, 0xf2ecdc, -0.3);
+        f.bev(b, 0.5, y0 + 0.05, 0.25, 0.31, 0.01, 0.37, 0x6f8fb0, -0.3);
         f.add(b, geo.cyl(8), -0.45, y0 + 0.06, 0.35, 0.1, 0.32, 0.1, 0x3a3f44, 1.1, Math.PI / 2);
         this.world.colliders.push({ t: 1, x: p.x, z: p.z, r: 0.3 });
         top = y0 + 0.9;
         break;
       case 'brass':
         // 동상 받침대 남쪽 면의 놋쇠 명판(받침대는 world.js가 만든다)
-        f.add(b, geo.box(), 0, y0 + 0.55, 0, 0.78, 0.42, 0.03, 0x8a6a2e);
-        f.add(b, geo.box(), 0, y0 + 0.55, 0.01, 0.68, 0.32, 0.02, 0xb8923f);
+        f.bev(b, 0, y0 + 0.55, 0, 0.78, 0.42, 0.03, 0x8a6a2e);
+        f.bev(b, 0, y0 + 0.55, 0.01, 0.68, 0.32, 0.02, 0xb8923f);
         top = y0 + 2.9;
         break;
       case 'letter':
         // 할머니 집 우편함
-        f.add(b, geo.box(), 0, y0 + 0.55, 0, 0.1, 1.1, 0.1, 0x5d4a3a);
-        f.add(b, geo.box(), 0, y0 + 1.22, 0, 0.36, 0.32, 0.56, 0x3f6a8a);
-        f.add(b, geo.box(), 0, y0 + 1.4, 0, 0.36, 0.08, 0.56, 0x335874);
-        f.add(b, geo.box(), 0.21, y0 + 1.32, -0.08, 0.03, 0.3, 0.06, 0xb5554a);
-        f.add(b, geo.box(), 0, y0 + 1.2, 0.29, 0.22, 0.08, 0.01, 0xe8e2d0);
+        f.bev(b, 0, y0 + 0.55, 0, 0.1, 1.1, 0.1, 0x5d4a3a);
+        f.bev(b, 0, y0 + 1.22, 0, 0.36, 0.32, 0.56, 0x3f6a8a);
+        f.bev(b, 0, y0 + 1.4, 0, 0.36, 0.08, 0.56, 0x335874);
+        f.bev(b, 0.21, y0 + 1.32, -0.08, 0.03, 0.3, 0.06, 0xb5554a);
+        f.bev(b, 0, y0 + 1.2, 0.29, 0.22, 0.08, 0.01, 0xe8e2d0);
         this.world.colliders.push({ t: 1, x: p.x, z: p.z, r: 0.2 });
         top = y0 + 1.75;
         break;
@@ -418,7 +419,7 @@ export class Story {
     b.add(geo.cyl(40), L.x, 0.012, L.z, L.r * 2 + 5, 0.02, L.r * 2 + 5, 0xb8a882);
     const water = new THREE.Mesh(
       new THREE.CylinderGeometry(L.r, L.r, 0.04, 48),
-      new THREE.MeshStandardMaterial({ color: 0x406a74, roughness: 0.28, metalness: 0.05 }),
+      waterMaterial(),
     );
     water.position.set(L.x, 0.035, L.z);
     water.receiveShadow = true;
@@ -448,7 +449,7 @@ export class Story {
     b.add(geo.cyl(16), lx, 8.95, lz, 2.6, 0.12, 2.6, 0x2f3437);
     for (let i = 0; i < 10; i++) {
       const an = (i / 10) * Math.PI * 2;
-      b.add(geo.box(), lx + Math.cos(an) * 1.22, 9.3, lz + Math.sin(an) * 1.22, 0.06, 0.6, 0.06, 0x2f3437);
+      b.bev(lx + Math.cos(an) * 1.22, 9.3, lz + Math.sin(an) * 1.22, 0.06, 0.6, 0.06, 0x2f3437);
     }
     b.add(geo.cyl(16), lx, 9.62, lz, 2.5, 0.06, 2.5, 0x2f3437);
     b.add(geo.cyl(16), lx, 9.25, lz, 1.9, 0.5, 1.9, 0x3c4245);
@@ -457,22 +458,22 @@ export class Story {
     b.add(geo.sphere(8, 6), lx, LANTERN_Y + 2.1, lz, 0.32, 0.32, 0.32, 0x2f3437);
     // 등대 당직실(등대지기 오두막). 정면(+z)이 카메라 쪽(남동)을 본다. 앞 처마 밑에 밥상이 있다.
     const hf = new Frame(lx + 4.6, lz - 2.4, Math.PI / 4);
-    hf.add(b, geo.box(), 0, 1.6, 0, 3.4, 2.2, 2.6, 0xe2d6bd);
+    hf.bev(b, 0, 1.6, 0, 3.4, 2.2, 2.6, 0xe2d6bd);
     hf.add(b, geo.gable(), 0, 3.25, 0, 2.6, 1.1, 3.4, 0xe2d6bd, Math.PI / 2);
-    hf.add(b, geo.box(), 0, 3.3, 0.74, 3.8, 0.1, 1.62, 0x6d4e42, 0, 0.75);
-    hf.add(b, geo.box(), 0, 3.3, -0.74, 3.8, 0.1, 1.62, 0x6d4e42, 0, -0.75);
-    hf.add(b, geo.box(), 0.7, 1.4, 1.32, 0.7, 1.4, 0.05, 0x4b3a32);
-    hf.add(b, geo.box(), -0.9, 1.95, 1.32, 0.8, 0.5, 0.05, 0x9fc4c8); // 창
+    hf.bev(b, 0, 3.3, 0.74, 3.8, 0.1, 1.62, 0x6d4e42, 0, 0.75);
+    hf.bev(b, 0, 3.3, -0.74, 3.8, 0.1, 1.62, 0x6d4e42, 0, -0.75);
+    hf.bev(b, 0.7, 1.4, 1.32, 0.7, 1.4, 0.05, 0x4b3a32);
+    hf.bev(b, -0.9, 1.95, 1.32, 0.8, 0.5, 0.05, 0x9fc4c8); // 창
     // 처마와 기둥, 밥상(두 그릇과 뚜껑), 걸상
-    hf.add(b, geo.box(), 0, 2.72, 2.15, 3.6, 0.08, 1.7, 0x6d4e42, 0, -0.12);
-    for (const sx of [-1.65, 1.65]) hf.add(b, geo.box(), sx, 1.6, 2.85, 0.12, 2.2, 0.12, 0x5d4a3a);
-    hf.add(b, geo.box(), 0.75, 0.82, 2.25, 1.3, 0.06, 0.8, 0x9a6e4c);
-    for (const [tx, tz] of [[0.2, -0.3], [1.3, -0.3], [0.2, 0.3], [1.3, 0.3]]) hf.add(b, geo.box(), tx, 0.65, 2.25 + tz, 0.07, 0.32, 0.07, 0x6e543d);
+    hf.bev(b, 0, 2.72, 2.15, 3.6, 0.08, 1.7, 0x6d4e42, 0, -0.12);
+    for (const sx of [-1.65, 1.65]) hf.bev(b, sx, 1.6, 2.85, 0.12, 2.2, 0.12, 0x5d4a3a);
+    hf.bev(b, 0.75, 0.82, 2.25, 1.3, 0.06, 0.8, 0x9a6e4c);
+    for (const [tx, tz] of [[0.2, -0.3], [1.3, -0.3], [0.2, 0.3], [1.3, 0.3]]) hf.bev(b, tx, 0.65, 2.25 + tz, 0.07, 0.32, 0.07, 0x6e543d);
     for (const bx of [0.5, 1.0]) {
       hf.add(b, geo.cyl(10), bx, 0.9, 2.2, 0.32, 0.12, 0.32, 0xe9e4d6);
       hf.add(b, geo.sphere(8, 4), bx, 0.96, 2.2, 0.3, 0.14, 0.3, 0x8a9aa0);
     }
-    hf.add(b, geo.box(), 0.75, 0.62, 3.05, 1.1, 0.08, 0.32, 0x8a6a48);
+    hf.bev(b, 0.75, 0.62, 3.05, 1.1, 0.08, 0.32, 0x8a6a48);
     this.hut = hf;
     // 섬 뒤편 소나무 몇 그루(실루엣)
     for (const [ox, oz, sc] of [[-5.6, -4.4, 1.2], [-3.2, -6.4, 1.0], [-6.8, -1.2, 0.9], [1.2, -7.0, 1.1]]) {
@@ -508,18 +509,18 @@ export class Story {
     // 당직실 옆: 장작더미, 빨랫줄(수건 두 장), 물통
     for (let k = 0; k < 3; k++) hf.add(b, geo.cyl(6), -2.6, 0.62 + k * 0.2, -0.6 + k * 0.08, 0.2, 1.2, 0.2, 0x8a6a48, 0, Math.PI / 2);
     for (let k = 0; k < 4; k++) hf.add(b, geo.cyl(6), -2.6, 0.62, -0.95 + k * 0.24, 0.2, 1.2, 0.2, 0x7a5a3e, 0, Math.PI / 2);
-    for (const sx of [-0.8, 1.2]) hf.add(b, geo.box(), sx, 1.3, -2.4, 0.08, 1.6, 0.08, 0x5d4a3a);
-    hf.add(b, geo.box(), 0.2, 2.05, -2.4, 2.0, 0.02, 0.02, 0xd9d4c8);
-    hf.add(b, geo.box(), -0.25, 1.75, -2.4, 0.5, 0.6, 0.02, 0xe9e4d6);
-    hf.add(b, geo.box(), 0.6, 1.8, -2.4, 0.45, 0.5, 0.02, 0x8fb0c0);
+    for (const sx of [-0.8, 1.2]) hf.bev(b, sx, 1.3, -2.4, 0.08, 1.6, 0.08, 0x5d4a3a);
+    hf.bev(b, 0.2, 2.05, -2.4, 2.0, 0.02, 0.02, 0xd9d4c8);
+    hf.bev(b, -0.25, 1.75, -2.4, 0.5, 0.6, 0.02, 0xe9e4d6);
+    hf.bev(b, 0.6, 1.8, -2.4, 0.45, 0.5, 0.02, 0x8fb0c0);
     hf.add(b, geo.cyl(10), 2.3, 0.85, 0.6, 0.6, 0.7, 0.6, 0x3f6a8a);
     hf.add(b, geo.cyl(10), 2.3, 1.21, 0.6, 0.62, 0.04, 0.62, 0x335874);
 
     // 섬 부두: 돌계단을 내려가 물 위로 뻗은 나무 부두. 계단 위 고정등과 부두 보관함은 2장(src/chapters.js)이 쓴다.
     const pf = new Frame(lx, lz, PIER_AN);
-    for (let k = 0; k < 3; k++) pf.add(b, geo.box(), 0, 0.42 - k * 0.07, R - 0.9 + k * 0.62, 2.6, 0.2, 0.66, 0x9a968a);
-    pf.add(b, geo.box(), 0, 0.42, (R + 0.6 + ISLAND.pier) / 2, 2.0, 0.12, ISLAND.pier - R - 0.6, 0x8f6c4e);
-    for (let k = R + 0.8; k < ISLAND.pier; k += 1) pf.add(b, geo.box(), 0, 0.49, k, 2.02, 0.02, 0.06, 0x6e543d);
+    for (let k = 0; k < 3; k++) pf.bev(b, 0, 0.42 - k * 0.07, R - 0.9 + k * 0.62, 2.6, 0.2, 0.66, 0x9a968a);
+    pf.bev(b, 0, 0.42, (R + 0.6 + ISLAND.pier) / 2, 2.0, 0.12, ISLAND.pier - R - 0.6, 0x8f6c4e);
+    for (let k = R + 0.8; k < ISLAND.pier; k += 1) pf.bev(b, 0, 0.49, k, 2.02, 0.02, 0.06, 0x6e543d);
     for (const sx of [-0.9, 0.9]) for (const pz of [R + 1.2, (R + ISLAND.pier) / 2 + 0.5, ISLAND.pier - 0.2]) pf.add(b, geo.cyl(6), sx, 0.3, pz, 0.16, 1.0, 0.16, 0x5a4232);
     // 부두 난간 기둥의 구명환
     pf.add(b, geo.cyl(12), -1.02, 0.95, R + 1.7, 0.62, 0.62, 0.12, 0xd8452f, 0, Math.PI / 2);
@@ -571,19 +572,19 @@ export class Story {
     const dz = L.z + (L.r - 1.5) * u;
     this.dock = { x: dx - 2.5 * u, z: dz - 2.5 * u };
     const df = new Frame(dx, dz, -3 * Math.PI / 4);
-    df.add(b, geo.box(), 0, 0.42, 3.4, 1.6, 0.12, 8.0, 0x8f6c4e);
-    for (let k = 0; k < 8; k++) df.add(b, geo.box(), 0, 0.49, 0.2 + k, 1.62, 0.02, 0.06, 0x6e543d);
+    df.bev(b, 0, 0.42, 3.4, 1.6, 0.12, 8.0, 0x8f6c4e);
+    for (let k = 0; k < 8; k++) df.bev(b, 0, 0.49, 0.2 + k, 1.62, 0.02, 0.06, 0x6e543d);
     for (const s of [-0.75, 0.75]) for (const lz2 of [0, 3.4, 7.2]) df.add(b, geo.cyl(6), s, 0.3, lz2, 0.16, 1.0, 0.16, 0x5a4232);
     df.add(b, geo.cyl(6), 0.75, 1.0, 7.2, 0.14, 1.2, 0.14, 0x5a4232);
-    df.add(b, geo.box(), 0.75, 1.68, 7.2, 0.22, 0.26, 0.22, 0x2f3437);
+    df.bev(b, 0.75, 1.68, 7.2, 0.22, 0.26, 0.22, 0x2f3437);
     // 나룻배: 선체, 안쪽, 가로 의자, 노. 2장에서 섬으로 건너가므로 따로 움직이는 메시로 둔다.
-    const bb = new Builder();
-    bb.add(geo.box(), 0, 0.2, 0, 1.05, 0.38, 2.6, 0x7a4f36);
-    bb.add(geo.box(), 0, 0.27, 0, 0.85, 0.3, 2.3, 0x4f3627);
-    bb.add(geo.box(), 0, 0.32, 1.4, 0.7, 0.3, 0.5, 0x7a4f36, 0, 0.3);
-    bb.add(geo.box(), 0, 0.38, -0.2, 0.9, 0.06, 0.3, 0x9a6e4c);
-    bb.add(geo.box(), -0.45, 0.42, -0.4, 0.06, 0.05, 2.2, 0xa8835c, 0.3);
-    bb.add(geo.box(), 0.45, 0.42, -0.4, 0.06, 0.05, 2.2, 0xa8835c, -0.3);
+    const bb = new Builder().dress(DRESS);
+    bb.bev(0, 0.2, 0, 1.05, 0.38, 2.6, 0x7a4f36);
+    bb.bev(0, 0.27, 0, 0.85, 0.3, 2.3, 0x4f3627);
+    bb.bev(0, 0.32, 1.4, 0.7, 0.3, 0.5, 0x7a4f36, 0, 0.3);
+    bb.bev(0, 0.38, -0.2, 0.9, 0.06, 0.3, 0x9a6e4c);
+    bb.bev(-0.45, 0.42, -0.4, 0.06, 0.05, 2.2, 0xa8835c, 0.3);
+    bb.bev(0.45, 0.42, -0.4, 0.06, 0.05, 2.2, 0xa8835c, -0.3);
     this.boat = new THREE.Mesh(bb.build(), this.world.staticMat);
     this.boat.castShadow = true;
     this.boat.receiveShadow = true;
